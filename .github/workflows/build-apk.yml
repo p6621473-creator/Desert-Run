@@ -1,0 +1,72 @@
+name: Build Desert Run Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'desert-run-capacitor/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-debug-apk:
+    name: Build Debug APK (Capacitor + Three.js)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desert-run-capacitor
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 34
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Install Capacitor dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Verify offline JS assets syntax
+        run: npm run check:js
+
+      - name: Sync web assets to Android project
+        run: npx cap sync android
+
+      - name: Setup Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        working-directory: desert-run-capacitor/android
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare APK artifact
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk DesertRun-debug.apk
+
+      - name: Upload Debug APK to Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: DesertRun-debug-apk
+          path: desert-run-capacitor/DesertRun-debug.apk
+          retention-days: 30
+          if-no-files-found: error

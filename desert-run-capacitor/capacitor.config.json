@@ -1,0 +1,17 @@
+{
+  "appId": "com.desertrun.game",
+  "appName": "Desert Run",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "backgroundColor": "#192730",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": false,
+    "backgroundColor": "#192730"
+  },
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  }
+}

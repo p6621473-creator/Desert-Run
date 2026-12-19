@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#192730" />
+  <title>Desert Run</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Loading screen -->
+  <div id="loading-overlay" class="overlay-center">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <div class="loading-title">DESERT RUN</div>
+      <div class="loading-sub">Загрузка 3D-движка…</div>
+    </div>
+  </div>
+
+  <!-- WebGL Error screen -->
+  <div id="error-overlay" class="overlay-center hidden">
+    <div class="modal-card">
+      <div class="modal-title danger">WebGL недоступен</div>
+      <div id="error-message" class="modal-sub">Не удалось запустить 3D-сцену. Обновите Android System WebView.</div>
+      <button id="btn-retry-load" class="btn-primary full-width">Повторить</button>
+    </div>
+  </div>
+
+  <!-- Live 3D Main Menu -->
+  <div id="menu-main" class="screen-overlay menu-gradient hidden">
+    <div class="top-row">
+      <button id="btn-rank-pill" class="pill pill-rank">
+        <span class="pill-icon">★</span>
+        <span id="menu-rank-text">Новобранец</span>
+      </button>
+      <div class="pill pill-coins">
+        <span class="coin-dot">●</span>
+        <span id="menu-coins-text">120</span>
+      </div>
+      <button id="btn-settings-top" class="icon-btn" aria-label="Настройки">⚙</button>
+    </div>
+
+    <div class="title-block">
+      <div class="game-title">DESERT RUN</div>
+      <div id="menu-location-badge" class="location-badge">ПУСТЫНЯ</div>
+    </div>
+
+    <div class="menu-bottom">
+      <button id="btn-play" class="btn-play">▶ ИГРАТЬ</button>
+      <div class="tile-grid">
+        <button class="tile-btn" data-nav="upgrades">
+          <span class="tile-ico amber">🔧</span>
+          <span>Прокачка</span>
+        </button>
+        <button class="tile-btn" data-nav="weapons">
+          <span class="tile-ico cyan">🛡</span>
+          <span>Оружие</span>
+        </button>
+        <button class="tile-btn" data-nav="locations">
+          <span class="tile-ico green">🗺</span>
+          <span>Локации</span>
+        </button>
+        <button class="tile-btn" data-nav="profile">
+          <span class="tile-ico purple">👤</span>
+          <span>Профиль</span>
+        </button>
+        <button class="tile-btn" data-nav="ranks">
+          <span class="tile-ico gold">★</span>
+          <span>Звания</span>
+        </button>
+        <button class="tile-btn" data-nav="settings">
+          <span class="tile-ico slate">⚙</span>
+          <span>Настройки</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sub-screen container -->
+  <div id="submenu-screen" class="screen-overlay submenu-bg hidden">
+    <div class="submenu-header">
+      <button id="btn-submenu-back" class="icon-btn" aria-label="Назад">←</button>
+      <div id="submenu-title" class="submenu-title">ПРОКАЧКА</div>
+      <div class="pill pill-coins compact">
+        <span class="coin-dot">●</span>
+        <span id="submenu-coins-text">120</span>
+      </div>
+    </div>
+    <div id="submenu-content" class="submenu-scroll"></div>
+  </div>
+
+  <!-- Active Combat HUD -->
+  <div id="hud-overlay" class="hud-layer hidden">
+    <div class="hud-top">
+      <div class="hud-left">
+        <div class="hud-row">
+          <div id="hud-hp-pill" class="hud-chip chip-hp">❤ 1/1</div>
+          <div id="hud-shield-pill" class="hud-chip chip-shield hidden">🛡 0</div>
+          <div id="hud-coins-pill" class="hud-chip chip-coin">● 0</div>
+        </div>
+        <div class="hud-row">
+          <div id="hud-dmg-pill" class="hud-chip chip-dmg">УРОН: 29</div>
+          <div id="hud-mult-pill" class="hud-chip chip-mult hidden">×2 • 6с</div>
+          <div id="hud-kills-pill" class="hud-chip chip-kill">☠ 0</div>
+        </div>
+      </div>
+      <button id="btn-pause" class="icon-btn hud-pause" aria-label="Пауза">⏸</button>
+    </div>
+
+    <div class="hud-weapon-card">
+      <div class="hud-weapon-row">
+        <span id="hud-weapon-name" class="hud-weapon-name">Ranger-9</span>
+        <span id="hud-barrel-text" class="hud-barrel-text">Бочка 100 → Viper-12</span>
+      </div>
+      <div class="bar-track">
+        <div id="hud-barrel-fill" class="bar-fill amber-fill" style="width:0%"></div>
+      </div>
+      <div id="hud-progress-ratio" class="hud-ratio">0 / 100</div>
+    </div>
+
+    <div id="hud-boss-card" class="hud-boss-card hidden">
+      <div class="hud-weapon-row">
+        <span id="hud-boss-name" class="boss-title">БОСС</span>
+        <span id="hud-boss-hp" class="boss-hp">0 / 0</span>
+      </div>
+      <div class="bar-track">
+        <div id="hud-boss-fill" class="bar-fill red-fill" style="width:100%"></div>
+      </div>
+    </div>
+
+    <div id="hud-swipe-hint" class="swipe-hint">← Свайп влево / вправо →</div>
+  </div>
+
+  <!-- Toasts (Weapon Unlock & Rank Up) -->
+  <div id="toast-weapon" class="toast-banner toast-cyan hidden">
+    <div class="toast-kicker">НОВОЕ ОРУЖИЕ!</div>
+    <div id="toast-weapon-body" class="toast-body">Viper-12 • 44 урона</div>
+  </div>
+  <div id="toast-rank" class="toast-banner toast-gold hidden">
+    <div class="toast-kicker">ПОВЫШЕНИЕ ЗВАНИЯ!</div>
+    <div id="toast-rank-body" class="toast-body">Рядовой</div>
+  </div>
+
+  <!-- Pause Modal -->
+  <div id="pause-overlay" class="overlay-center modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-title">Пауза</div>
+      <button id="btn-resume" class="btn-primary full-width">Продолжить</button>
+      <button id="btn-restart-pause" class="btn-secondary full-width">Сброс</button>
+      <button id="btn-menu-pause" class="btn-outline full-width">В меню</button>
+    </div>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div id="gameover-overlay" class="overlay-center modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-title danger">ВЫ ПОГИБЛИ</div>
+      <div id="go-killer" class="modal-sub">До вас добрался: Зомби</div>
+      <div class="stat-grid">
+        <div class="stat-line"><span>Оружие</span><strong id="go-weapon">Ranger-9</strong></div>
+        <div class="stat-line"><span>Прогресс оружия</span><strong id="go-progress">0</strong></div>
+        <div class="stat-line"><span>Урон выстрела</span><strong id="go-damage">29</strong></div>
+        <div class="stat-line"><span>Уничтожено зомби</span><strong id="go-kills">0</strong></div>
+        <div class="stat-line"><span>Собрано монет</span><strong id="go-coins">0</strong></div>
+      </div>
+      <button id="btn-play-again" class="btn-primary full-width">Играть заново</button>
+      <button id="btn-menu-gameover" class="btn-outline full-width">В меню</button>
+    </div>
+  </div>
+
+  <!-- Confirm Reset Dialog -->
+  <div id="confirm-reset-overlay" class="overlay-center modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-title danger">Сброс прогресса</div>
+      <div class="modal-sub">Удалить монеты, улучшения, звания, рекорды и открытые локации?</div>
+      <button id="btn-confirm-reset-yes" class="btn-danger full-width">Сбросить</button>
+      <button id="btn-confirm-reset-no" class="btn-outline full-width">Отмена</button>
+    </div>
+  </div>
+
+  <!-- Offline Three.js + Game Engine + Standalone UI Bridge -->
+  <script src="three.min.js"></script>
+  <script src="environment.js"></script>
+  <script src="road.js"></script>
+  <script src="soldier.js"></script>
+  <script src="entities.js"></script>
+  <script src="ui.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
