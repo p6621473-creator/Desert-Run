@@ -181,6 +181,81 @@
     extinctionWings.visible = false;
     weaponPivot.add(extinctionWings);
 
+    // 3D Weapon Modification Attachments (visible directly on the soldier's weapon!)
+    const modMaterials = {
+      redDot: new THREE.MeshBasicMaterial({ color: 0xff3b30 }),
+      thermal: new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+      gold: new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.85 }),
+      apBlue: new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x0369a1, emissiveIntensity: 0.6, roughness: 0.25, metalness: 0.7 }),
+      fire: new THREE.MeshBasicMaterial({ color: 0xff6b35 }),
+      cryo: new THREE.MeshBasicMaterial({ color: 0x7dd3fc }),
+      plasma: new THREE.MeshBasicMaterial({ color: 0xc084fc }),
+    };
+
+    const modScopeReddot = new THREE.Group();
+    addPart(modScopeReddot, new THREE.BoxGeometry(0.11, 0.08, 0.14), materials.gearDark, 0, 0.18, -0.22);
+    addPart(modScopeReddot, new THREE.BoxGeometry(0.05, 0.05, 0.03), modMaterials.redDot, 0, 0.19, -0.14);
+    modScopeReddot.visible = false;
+    weaponPivot.add(modScopeReddot);
+
+    const modScopeAcog = new THREE.Group();
+    addPart(modScopeAcog, new THREE.CylinderGeometry(0.055, 0.06, 0.28, 7), materials.gearDark, 0, 0.2, -0.24, Math.PI / 2, 0, 0);
+    addPart(modScopeAcog, new THREE.CylinderGeometry(0.065, 0.065, 0.05, 7), modMaterials.gold, 0, 0.2, -0.37, Math.PI / 2, 0, 0);
+    modScopeAcog.visible = false;
+    weaponPivot.add(modScopeAcog);
+
+    const modScopeThermal = new THREE.Group();
+    addPart(modScopeThermal, new THREE.BoxGeometry(0.14, 0.13, 0.34), materials.gearDark, 0, 0.21, -0.26);
+    addPart(modScopeThermal, new THREE.BoxGeometry(0.1, 0.08, 0.03), modMaterials.thermal, 0, 0.21, -0.08);
+    addPart(modScopeThermal, new THREE.BoxGeometry(0.04, 0.09, 0.14), modMaterials.thermal, 0.08, 0.2, -0.28);
+    modScopeThermal.visible = false;
+    weaponPivot.add(modScopeThermal);
+
+    const modBarrelComp = new THREE.Group();
+    addPart(modBarrelComp, new THREE.CylinderGeometry(0.062, 0.055, 0.18, 6), modMaterials.gold, 0, 0.02, -1.32, Math.PI / 2, 0, 0);
+    modBarrelComp.visible = false;
+    weaponPivot.add(modBarrelComp);
+
+    const modBarrelHeavy = new THREE.Group();
+    addPart(modBarrelHeavy, new THREE.CylinderGeometry(0.065, 0.065, 0.62, 8), materials.gearDark, 0, 0.02, -1.06, Math.PI / 2, 0, 0);
+    addPart(modBarrelHeavy, new THREE.BoxGeometry(0.16, 0.1, 0.28), materials.gearDark, 0, -0.03, -0.96);
+    modBarrelHeavy.visible = false;
+    weaponPivot.add(modBarrelHeavy);
+
+    const modBarrelApRail = new THREE.Group();
+    addPart(modBarrelApRail, new THREE.BoxGeometry(0.04, 0.11, 0.72), modMaterials.apBlue, -0.09, 0.02, -1.08);
+    addPart(modBarrelApRail, new THREE.BoxGeometry(0.04, 0.11, 0.72), modMaterials.apBlue, 0.09, 0.02, -1.08);
+    addPart(modBarrelApRail, new THREE.CylinderGeometry(0.055, 0.045, 0.22, 6), modMaterials.apBlue, 0, 0.02, -1.38, Math.PI / 2, 0, 0);
+    modBarrelApRail.visible = false;
+    weaponPivot.add(modBarrelApRail);
+
+    const modMagExt = addPart(weaponPivot, new THREE.BoxGeometry(0.085, 0.38, 0.12), materials.gearDark, 0, -0.25, -0.38, 0.2, 0, 0);
+    modMagExt.visible = false;
+    const modMagDrum = addPart(weaponPivot, new THREE.CylinderGeometry(0.155, 0.155, 0.16, 10), materials.gearDark, 0, -0.21, -0.4, 0, 0, Math.PI / 2);
+    modMagDrum.visible = false;
+    const modMagEnergy = new THREE.Group();
+    addPart(modMagEnergy, new THREE.BoxGeometry(0.1, 0.32, 0.14), materials.gearDark, 0, -0.22, -0.38, 0.18, 0, 0);
+    addPart(modMagEnergy, new THREE.BoxGeometry(0.11, 0.24, 0.04), modMaterials.apBlue, 0, -0.22, -0.38, 0.18, 0, 0);
+    modMagEnergy.visible = false;
+    weaponPivot.add(modMagEnergy);
+
+    const modMechDamper = addPart(weaponPivot, new THREE.BoxGeometry(0.14, 0.07, 0.18), materials.gearDark, 0, 0.09, -0.02);
+    modMechDamper.visible = false;
+    const modMechGold = addPart(weaponPivot, new THREE.BoxGeometry(0.14, 0.08, 0.24), modMaterials.gold, 0, 0.06, -0.08);
+    modMechGold.visible = false;
+    const modMechOver = new THREE.Group();
+    addPart(modMechOver, new THREE.BoxGeometry(0.16, 0.09, 0.28), modMaterials.gold, 0, 0.06, -0.08);
+    addPart(modMechOver, new THREE.BoxGeometry(0.18, 0.035, 0.2), modMaterials.fire, 0, 0.08, -0.08);
+    modMechOver.visible = false;
+    weaponPivot.add(modMechOver);
+
+    const modSpecFire = addPart(weaponPivot, new THREE.BoxGeometry(0.17, 0.065, 0.36), modMaterials.fire, 0, -0.05, -0.74);
+    modSpecFire.visible = false;
+    const modSpecCryo = addPart(weaponPivot, new THREE.BoxGeometry(0.17, 0.065, 0.36), modMaterials.cryo, 0, -0.05, -0.74);
+    modSpecCryo.visible = false;
+    const modSpecPlasma = addPart(weaponPivot, new THREE.BoxGeometry(0.19, 0.08, 0.42), modMaterials.plasma, 0, -0.04, -0.74);
+    modSpecPlasma.visible = false;
+
     // Muzzle Flash Star + secondary halo
     const muzzleFlashMat = new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.96 });
     const muzzleFlash = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), muzzleFlashMat);
@@ -268,6 +343,7 @@
     let hitStaggerTimer = 0;
     let currentWeaponScale = 1;
     let shieldActive = false;
+    let activeModVisuals = {};
 
     function applyWeaponTier(colorHex, hasTwinBarrel, scaleBoost, tierId) {
       materials.gunAccent.color.setHex(colorHex);
@@ -297,6 +373,51 @@
       currentWeaponScale = 1 + Math.min(0.32, scaleBoost || 0);
       weaponPivot.scale.set(currentWeaponScale, currentWeaponScale, currentWeaponScale);
       swapPopTimer = 0.32;
+      applyWeaponMods(activeModVisuals);
+    }
+
+    function applyWeaponMods(visuals) {
+      activeModVisuals = visuals && typeof visuals === "object" ? visuals : {};
+      const sc = activeModVisuals.scope || "";
+      const br = activeModVisuals.barrel || "";
+      const mg = activeModVisuals.mag || "";
+      const mc = activeModVisuals.mechanism || "";
+      const sp = activeModVisuals.special || "";
+
+      modScopeReddot.visible = sc === "reddot";
+      modScopeAcog.visible = sc === "acog";
+      modScopeThermal.visible = sc === "thermal";
+
+      modBarrelComp.visible = br === "comp";
+      modBarrelHeavy.visible = br === "heavy";
+      modBarrelApRail.visible = br === "ap_rail";
+
+      modMagExt.visible = mg === "ext";
+      modMagDrum.visible = mg === "drum";
+      modMagEnergy.visible = mg === "energy";
+      if (mg === "ext" || mg === "drum" || mg === "energy") {
+        standardMag.visible = false;
+        heavyDrumMag.visible = false;
+      }
+
+      modMechDamper.visible = mc === "damper";
+      modMechGold.visible = mc === "goldbolt";
+      modMechOver.visible = mc === "over";
+
+      modSpecFire.visible = sp === "fire";
+      modSpecCryo.visible = sp === "cryo";
+      modSpecPlasma.visible = sp === "plasma";
+    }
+
+    function applySoldierSkin(skinDef) {
+      if (!skinDef || typeof skinDef !== "object") return;
+      if (typeof skinDef.uniform === "number") materials.uniform.color.setHex(skinDef.uniform);
+      if (typeof skinDef.dark === "number") materials.uniformDark.color.setHex(skinDef.dark);
+      if (typeof skinDef.helmet === "number") materials.helmet.color.setHex(skinDef.helmet);
+      if (typeof skinDef.visor === "number") {
+        materials.visor.color.setHex(skinDef.visor);
+        materials.visor.emissive.setHex(skinDef.visor);
+      }
     }
 
     function setShieldActive(active) {
@@ -437,6 +558,8 @@
       root,
       materials,
       applyWeaponTier,
+      applyWeaponMods,
+      applySoldierSkin,
       setShieldActive,
       triggerMuzzleFlash,
       triggerDamageHit,

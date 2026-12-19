@@ -42,11 +42,16 @@
         <span class="coin-dot">●</span>
         <span id="menu-coins-text">120</span>
       </div>
+      <div class="pill pill-rp">
+        <span class="rp-dot">◆</span>
+        <span id="menu-rp-text">3</span>
+      </div>
       <button id="btn-settings-top" class="icon-btn" aria-label="Настройки">⚙</button>
     </div>
 
     <div class="title-block">
       <div class="game-title">DESERT RUN</div>
+      <div class="version-kicker">3.0 • TACTICAL EVOLUTION</div>
       <div id="menu-location-badge" class="location-badge">ПУСТЫНЯ</div>
     </div>
 
@@ -65,17 +70,33 @@
           <span class="tile-ico green">🗺</span>
           <span>Локации</span>
         </button>
-        <button class="tile-btn" data-nav="profile">
+      </div>
+      <div class="tile-grid-4">
+        <button class="tile-btn tile-tactical" data-nav="bosses">
+          <span class="tile-ico red">💀</span>
+          <span>Боссы</span>
+        </button>
+        <button class="tile-btn tile-tactical" data-nav="tech">
+          <span class="tile-ico purple">⚛</span>
+          <span>Технологии</span>
+        </button>
+        <button class="tile-btn tile-tactical" data-nav="mods">
+          <span class="tile-ico amber">⚙</span>
+          <span>Моды</span>
+        </button>
+        <button class="tile-btn tile-tactical" data-nav="achievements">
+          <span class="tile-ico gold">🏆</span>
+          <span>Награды</span>
+        </button>
+      </div>
+      <div class="tile-row-2">
+        <button class="tile-btn tile-slim" data-nav="profile">
           <span class="tile-ico purple">👤</span>
           <span>Профиль</span>
         </button>
-        <button class="tile-btn" data-nav="ranks">
+        <button class="tile-btn tile-slim" data-nav="ranks">
           <span class="tile-ico gold">★</span>
           <span>Звания</span>
-        </button>
-        <button class="tile-btn" data-nav="settings">
-          <span class="tile-ico slate">⚙</span>
-          <span>Настройки</span>
         </button>
       </div>
     </div>
@@ -86,9 +107,15 @@
     <div class="submenu-header">
       <button id="btn-submenu-back" class="icon-btn" aria-label="Назад">←</button>
       <div id="submenu-title" class="submenu-title">ПРОКАЧКА</div>
-      <div class="pill pill-coins compact">
-        <span class="coin-dot">●</span>
-        <span id="submenu-coins-text">120</span>
+      <div class="header-currencies">
+        <div class="pill pill-coins compact">
+          <span class="coin-dot">●</span>
+          <span id="submenu-coins-text">120</span>
+        </div>
+        <div class="pill pill-rp compact">
+          <span class="rp-dot">◆</span>
+          <span id="submenu-rp-text">3</span>
+        </div>
       </div>
     </div>
     <div id="submenu-content" class="submenu-scroll"></div>
@@ -102,6 +129,7 @@
           <div id="hud-hp-pill" class="hud-chip chip-hp">❤ 1/1</div>
           <div id="hud-shield-pill" class="hud-chip chip-shield hidden">🛡 0</div>
           <div id="hud-coins-pill" class="hud-chip chip-coin">● 0</div>
+          <div id="hud-streak-pill" class="hud-chip chip-streak hidden">🔥 ×0</div>
         </div>
         <div class="hud-row">
           <div id="hud-dmg-pill" class="hud-chip chip-dmg">УРОН: 29</div>
@@ -112,6 +140,11 @@
       <button id="btn-pause" class="icon-btn hud-pause" aria-label="Пауза">⏸</button>
     </div>
 
+    <div id="hud-env-banner" class="hud-env-banner hidden">
+      <span id="hud-env-text">ПЕСЧАНАЯ БУРЯ</span>
+      <span id="hud-env-sub" class="hud-env-sub"></span>
+    </div>
+
     <div class="hud-weapon-card">
       <div class="hud-weapon-row">
         <span id="hud-weapon-name" class="hud-weapon-name">Ranger-9</span>
@@ -120,13 +153,28 @@
       <div class="bar-track">
         <div id="hud-barrel-fill" class="bar-fill amber-fill" style="width:0%"></div>
       </div>
-      <div id="hud-progress-ratio" class="hud-ratio">0 / 100</div>
+      <div class="hud-weapon-footer">
+        <div class="ammo-wrap">
+          <span id="hud-ammo-text" class="ammo-text">28 / 28</span>
+          <div class="bar-track ammo-track">
+            <div id="hud-ammo-fill" class="bar-fill cyan-fill" style="width:100%"></div>
+          </div>
+        </div>
+        <div id="hud-progress-ratio" class="hud-ratio">0 / 100</div>
+      </div>
     </div>
 
     <div id="hud-boss-card" class="hud-boss-card hidden">
       <div class="hud-weapon-row">
         <span id="hud-boss-name" class="boss-title">БОСС</span>
+        <span id="hud-boss-phase" class="boss-phase-badge">ФАЗА 1</span>
         <span id="hud-boss-hp" class="boss-hp">0 / 0</span>
+      </div>
+      <div id="hud-boss-armor-wrap" class="boss-armor-wrap hidden">
+        <div class="bar-track armor-track">
+          <div id="hud-boss-armor-fill" class="bar-fill cyan-fill" style="width:100%"></div>
+        </div>
+        <span id="hud-boss-armor-text" class="boss-armor-text">БРОНЯ 0/0</span>
       </div>
       <div class="bar-track">
         <div id="hud-boss-fill" class="bar-fill red-fill" style="width:100%"></div>
@@ -136,7 +184,7 @@
     <div id="hud-swipe-hint" class="swipe-hint">← Свайп влево / вправо →</div>
   </div>
 
-  <!-- Toasts (Weapon Unlock & Rank Up) -->
+  <!-- Toasts (Weapon Unlock, Rank Up, Boss Defeated, Achievement) -->
   <div id="toast-weapon" class="toast-banner toast-cyan hidden">
     <div class="toast-kicker">НОВОЕ ОРУЖИЕ!</div>
     <div id="toast-weapon-body" class="toast-body">Viper-12 • 44 урона</div>
@@ -144,6 +192,10 @@
   <div id="toast-rank" class="toast-banner toast-gold hidden">
     <div class="toast-kicker">ПОВЫШЕНИЕ ЗВАНИЯ!</div>
     <div id="toast-rank-body" class="toast-body">Рядовой</div>
+  </div>
+  <div id="toast-achievement" class="toast-banner toast-purple hidden">
+    <div id="toast-achievement-kicker" class="toast-kicker">ДОСТИЖЕНИЕ!</div>
+    <div id="toast-achievement-body" class="toast-body">Награда получена</div>
   </div>
 
   <!-- Pause Modal -->
@@ -177,14 +229,15 @@
   <div id="confirm-reset-overlay" class="overlay-center modal-backdrop hidden">
     <div class="modal-card">
       <div class="modal-title danger">Сброс прогресса</div>
-      <div class="modal-sub">Удалить монеты, улучшения, звания, рекорды и открытые локации?</div>
+      <div class="modal-sub">Удалить монеты, ОИ, технологии, модификации, достижения, звания и открытые локации?</div>
       <button id="btn-confirm-reset-yes" class="btn-danger full-width">Сбросить</button>
       <button id="btn-confirm-reset-no" class="btn-outline full-width">Отмена</button>
     </div>
   </div>
 
-  <!-- Offline Three.js + Game Engine + Standalone UI Bridge -->
+  <!-- Offline Three.js + Tactics + Game Engine + Standalone UI Bridge -->
   <script src="three.min.js"></script>
+  <script src="tactics.js"></script>
   <script src="environment.js"></script>
   <script src="road.js"></script>
   <script src="soldier.js"></script>

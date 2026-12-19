@@ -7,12 +7,23 @@ import kotlin.math.roundToInt
 enum class MenuDestination {
   MAIN,
   PLAYING,
+  MODE_SELECT,
+  CAMPAIGN_CHAPTERS,
+  ENDLESS_LOBBY,
+  CAMPAIGN_RESULTS,
+  ENDLESS_RESULTS,
   UPGRADES,
   WEAPONS,
   LOCATIONS,
+  BOSSES,
+  TECH,
+  MODS,
+  ACHIEVEMENTS,
   PROFILE,
   RANKS,
   SETTINGS,
+  CLASSES,
+  GEAR,
 }
 
 enum class UpgradeType(
@@ -251,3 +262,23 @@ fun formatSpacedNumber(value: Int): String {
   }
   return sb.toString()
 }
+
+data class WeaponUnlockBanner(
+  val id: Long,
+  val weaponName: String,
+  val damage: Int,
+)
+
+data class RankUpBanner(
+  val id: Long,
+  val rankTitle: String,
+  val rankId: Int,
+)
+
+data class TacticalToastBanner(
+  val id: Long,
+  val title: String,
+  val subtitle: String,
+  val accentColorHex: Long,
+)
+

@@ -78,6 +78,21 @@ class GameWebController internal constructor(private var webView: WebView?) {
     webView?.evaluateJavascript("window.GameAPI && window.GameAPI.applyConfig($quoted);", null)
   }
 
+  fun activateClassAbility() {
+    if (isDestroyed) return
+    webView?.evaluateJavascript("window.GameAPI && window.GameAPI.activateClassAbility();", null)
+  }
+
+  fun fireSecondary() {
+    if (isDestroyed) return
+    webView?.evaluateJavascript("window.GameAPI && window.GameAPI.fireSecondary();", null)
+  }
+
+  fun activateTactical() {
+    if (isDestroyed) return
+    webView?.evaluateJavascript("window.GameAPI && window.GameAPI.activateTactical();", null)
+  }
+
   internal fun detach() {
     isDestroyed = true
     webView = null
@@ -111,6 +126,13 @@ private class GameJsBridge(
   private val onKillScoredCallback: () -> Unit,
   private val onCoinsEarnedCallback: (amount: Int) -> Unit,
   private val onLaneCallback: (lane: Int) -> Unit,
+  private val onBossStatusCallback: (bossJson: String) -> Unit,
+  private val onBossDefeatedCallback: (bossKind: String, bossName: String, rpReward: Int, coinReward: Int) -> Unit,
+  private val onAmmoChangedCallback: (ammo: Int, maxAmmo: Int, reloading: Boolean, streak: Int) -> Unit,
+  private val onEnvEventCallback: (title: String, isHazard: Boolean, sub: String) -> Unit,
+  private val onCombatHudCallback: (hudJson: String) -> Unit,
+  private val onCombatEventRewardCallback: (eventId: String, title: String, coins: Int, rp: Int) -> Unit,
+  private val onGearUsedCallback: () -> Unit,
   private val onGameOverCallback: (killerName: String) -> Unit,
   private val onGraphicsInfoCallback: (infoJson: String) -> Unit,
   private val onErrorCallback: (message: String) -> Unit,
@@ -201,6 +223,54 @@ private class GameJsBridge(
 
   @Keep
   @JavascriptInterface
+  fun onBossStatus(bossJson: String?) {
+    val safeJson = bossJson.orEmpty()
+    mainHandler.post { onBossStatusCallback(safeJson) }
+  }
+
+  @Keep
+  @JavascriptInterface
+  fun onBossDefeated(bossKind: String?, bossName: String?, rpReward: Int, coinReward: Int) {
+    val safeKind = bossKind.orEmpty()
+    val safeName = bossName?.takeIf { it.isNotBlank() } ?: "Босс"
+    mainHandler.post { onBossDefeatedCallback(safeKind, safeName, rpReward, coinReward) }
+  }
+
+  @Keep
+  @JavascriptInterface
+  fun onAmmoChanged(ammo: Int, maxAmmo: Int, reloading: Boolean, streak: Int) {
+    mainHandler.post { onAmmoChangedCallback(ammo, maxAmmo, reloading, streak) }
+  }
+
+  @Keep
+  @JavascriptInterface
+  fun onEnvEvent(title: String?, isHazard: Boolean, sub: String?) {
+    mainHandler.post { onEnvEventCallback(title.orEmpty(), isHazard, sub.orEmpty()) }
+  }
+
+  @Keep
+  @JavascriptInterface
+  fun onCombatHud(hudJson: String?) {
+    val safeJson = hudJson.orEmpty()
+    if (safeJson.isNotBlank()) {
+      mainHandler.post { onCombatHudCallback(safeJson) }
+    }
+  }
+
+  @Keep
+  @JavascriptInterface
+  fun onCombatEventReward(eventId: String?, title: String?, coins: Int, rp: Int) {
+    mainHandler.post { onCombatEventRewardCallback(eventId.orEmpty(), title.orEmpty(), coins, rp) }
+  }
+
+  @Keep
+  @JavascriptInterface
+  fun onGearUsed() {
+    mainHandler.post { onGearUsedCallback() }
+  }
+
+  @Keep
+  @JavascriptInterface
   fun onGameOver(killerName: String?) {
     val safeKiller = killerName?.takeIf { it.isNotBlank() } ?: "Зомби"
     mainHandler.post { onGameOverCallback(safeKiller) }
@@ -253,6 +323,13 @@ fun rememberGameWebView(
   onKillScored: () -> Unit,
   onCoinsEarned: (amount: Int) -> Unit,
   onLaneSwitched: (lane: Int) -> Unit,
+  onBossStatus: (bossJson: String) -> Unit,
+  onBossDefeated: (bossKind: String, bossName: String, rpReward: Int, coinReward: Int) -> Unit,
+  onAmmoChanged: (ammo: Int, maxAmmo: Int, reloading: Boolean, streak: Int) -> Unit,
+  onEnvEvent: (title: String, isHazard: Boolean, sub: String) -> Unit,
+  onCombatHud: (hudJson: String) -> Unit,
+  onCombatEventReward: (eventId: String, title: String, coins: Int, rp: Int) -> Unit,
+  onGearUsed: () -> Unit,
   onGameOver: (killerName: String) -> Unit,
   onGraphicsInfo: (infoJson: String) -> Unit,
   onError: (message: String) -> Unit,
@@ -343,6 +420,13 @@ fun rememberGameWebView(
           onKillScoredCallback = onKillScored,
           onCoinsEarnedCallback = onCoinsEarned,
           onLaneCallback = onLaneSwitched,
+          onBossStatusCallback = onBossStatus,
+          onBossDefeatedCallback = onBossDefeated,
+          onAmmoChangedCallback = onAmmoChanged,
+          onEnvEventCallback = onEnvEvent,
+          onCombatHudCallback = onCombatHud,
+          onCombatEventRewardCallback = onCombatEventReward,
+          onGearUsedCallback = onGearUsed,
           onGameOverCallback = onGameOver,
           onGraphicsInfoCallback = onGraphicsInfo,
           onErrorCallback = onError,

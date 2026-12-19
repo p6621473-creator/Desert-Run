@@ -62,21 +62,56 @@ class MainActivity : ComponentActivity() {
           onKillScored = gameViewModel::onKillScored,
           onCoinsEarned = gameViewModel::onCoinsEarned,
           onLaneSwitched = gameViewModel::onLaneSwitched,
+          onBossStatus = gameViewModel::onBossStatus,
+          onBossDefeated = gameViewModel::onBossDefeated,
+          onAmmoChanged = gameViewModel::onAmmoChanged,
+          onEnvEvent = gameViewModel::onEnvEvent,
+          onCombatHud = gameViewModel::onCombatHud,
+          onCombatEventReward = gameViewModel::onCombatEventReward,
+          onGearUsed = gameViewModel::onGearUsed,
           onGameOver = gameViewModel::onGameOver,
           onGraphicsInfo = gameViewModel::onGraphicsInfo,
           onError = gameViewModel::onEngineError,
         )
 
-        val configJson = uiState.progress.toEngineConfigJson()
+        val configJson = uiState.progress.toEngineConfigJson(
+          locationOverride = if (uiState.destination == MenuDestination.PLAYING) uiState.runLocationId else uiState.progress.selectedLocationId,
+          gameMode = uiState.gameMode,
+          activeMission = uiState.activeMission,
+          forceLocation = false,
+        )
         LaunchedEffect(uiState.status, configJson, webController) {
           if (uiState.status is EngineStatus.Ready) {
             webController.applyConfig(configJson)
           }
         }
 
+        // Immediately pause 3D WebGL engine when mid-run campaign mission victory completes!
+        LaunchedEffect(uiState.destination) {
+          if (uiState.status is EngineStatus.Ready &&
+            (uiState.destination == MenuDestination.CAMPAIGN_RESULTS || uiState.destination == MenuDestination.ENDLESS_RESULTS)
+          ) {
+            webController.setPaused(true)
+          }
+        }
+
         val handleStartGame = {
-          webController.applyConfig(gameViewModel.getEngineConfigJson())
           gameViewModel.startRun()
+          webController.applyConfig(gameViewModel.getEngineConfigJson(forceLocation = true))
+          webController.startGame()
+        }
+
+        val handleStartCampaignMission: (com.example.game.CampaignMission) -> Unit = { mission ->
+          gameViewModel.startCampaignMission(mission)
+          webController.applyConfig(gameViewModel.getEngineConfigJson(forceLocation = true))
+          webController.setLocation(mission.locationId)
+          webController.startGame()
+        }
+
+        val handleStartEndlessRun = {
+          gameViewModel.startEndlessRun()
+          webController.applyConfig(gameViewModel.getEngineConfigJson(forceLocation = true))
+          webController.setLocation(uiState.progress.selectedLocationId)
           webController.startGame()
         }
 
@@ -92,8 +127,8 @@ class MainActivity : ComponentActivity() {
         }
 
         val handleReset = {
-          webController.applyConfig(gameViewModel.getEngineConfigJson())
           gameViewModel.onReset()
+          webController.applyConfig(gameViewModel.getEngineConfigJson(forceLocation = true))
           webController.reset()
         }
 
@@ -119,10 +154,10 @@ class MainActivity : ComponentActivity() {
               (uiState.destination != MenuDestination.MAIN && uiState.destination != MenuDestination.PLAYING)
             ),
         ) {
-          if (uiState.destination == MenuDestination.PLAYING) {
-            handleTogglePause()
-          } else {
-            gameViewModel.navigateTo(MenuDestination.MAIN)
+          when (uiState.destination) {
+            MenuDestination.PLAYING -> handleTogglePause()
+            MenuDestination.CAMPAIGN_RESULTS, MenuDestination.ENDLESS_RESULTS -> handleReturnToMenu()
+            else -> gameViewModel.navigateTo(MenuDestination.MAIN)
           }
         }
 
@@ -138,12 +173,20 @@ class MainActivity : ComponentActivity() {
             onReturnToMenu = handleReturnToMenu,
             onRetry = handleRetry,
             onBannerDismissed = gameViewModel::dismissWeaponBanner,
+            onActivateClassAbility = webController::activateClassAbility,
+            onFireSecondary = webController::fireSecondary,
+            onActivateTactical = webController::activateTactical,
           )
           GameMenuOverlay(
             state = uiState,
             onStartGame = handleStartGame,
+            onStartCampaignMission = handleStartCampaignMission,
+            onStartEndlessRun = handleStartEndlessRun,
             onNavigate = gameViewModel::navigateTo,
             onBuyUpgrade = gameViewModel::buyUpgrade,
+            onResearchTech = gameViewModel::researchTech,
+            onBuyOrToggleMod = gameViewModel::buyOrToggleMod,
+            onSelectSkin = gameViewModel::selectSkin,
             onSelectLocation = handleSelectLocation,
             onSelectGraphicsQuality = handleSelectGraphicsQuality,
             onToggleSound = gameViewModel::toggleSound,
@@ -152,6 +195,19 @@ class MainActivity : ComponentActivity() {
             onToggleDamagePopups = gameViewModel::toggleDamagePopups,
             onResetProgress = gameViewModel::resetAllProgress,
             onDismissRankBanner = gameViewModel::dismissRankUpBanner,
+            onDismissTacticalToast = gameViewModel::dismissTacticalToast,
+            onSelectClass = gameViewModel::selectClass,
+            onUnlockClass = gameViewModel::unlockClass,
+            onUpgradeClass = gameViewModel::upgradeClass,
+            onSelectSecondary = gameViewModel::selectSecondary,
+            onUnlockSecondary = gameViewModel::unlockSecondary,
+            onSelectTactical = gameViewModel::selectTactical,
+            onUnlockTactical = gameViewModel::unlockTactical,
+            onSelectArmor = gameViewModel::selectArmor,
+            onUnlockArmor = gameViewModel::unlockArmor,
+            onSelectSpecial = gameViewModel::selectSpecial,
+            onUnlockSpecial = gameViewModel::unlockSpecial,
+            onReturnToMenu = handleReturnToMenu,
           )
         }
       }

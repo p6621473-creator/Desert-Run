@@ -1,11 +1,18 @@
 /**
- * Desert Run — Standalone Offline Capacitor UI, Persistence & AndroidBridge Adapter
- * Preserves 100% of game mechanics: 6 Upgrades, 25 Weapons, 6 Biomes, 10 Military Ranks,
- * LOW/MEDIUM/HIGH Graphics Modes, Live WebGL Buffer Readout, Web Audio SFX, Vibration,
- * Pause/Game Over modals, localStorage save, and Android hardware Back button handling.
+ * Desert Run 3.0 — Standalone Offline Capacitor UI, Persistence & AndroidBridge Adapter
+ * Preserves 100% of existing mechanics + adds:
+ *  - Safe schema v3 migration on storage key "desert_run_progress_v1"
+ *  - Research Points (ОИ) currency
+ *  - HOI4-style connected SVG Technology Tree (5 branches, forks, levels, detail panel)
+ *  - Weapon Modification System (5 slots, 15 modules, Before->After diff, live 3D attachments)
+ *  - Boss Codex (Король заражённых & Бронированный) with personal kill counters
+ *  - Location Environmental Conditions cards & live weather warning banner
+ *  - Achievements (6 categories, progress bars, unlock toasts, cosmetic soldier skins)
+ *  - Enhanced Combat HUD (Ammo/Reload bar, Kill Streak, Boss Phase & blue Armor bar)
  */
 (function () {
   const STORAGE_KEY = "desert_run_progress_v1";
+  const T = window.DesertTactics;
 
   const UPGRADES = [
     { key: "damage", field: "damageLevel", title: "Урон оружия", desc: "+6% к урону каждого выстрела", max: 20, baseCost: 40, growth: 1.38, accent: "#f5a623", stat: (l) => `+${l * 6}%` },
@@ -51,46 +58,32 @@
   ];
 
   function defaultProgress() {
+    if (T && typeof T.defaultProgress === "function") return T.defaultProgress();
     return {
-      coins: 120,
-      damageLevel: 0,
-      fireRateLevel: 0,
-      healthLevel: 0,
-      shieldLevel: 0,
-      magnetLevel: 0,
-      critLevel: 0,
-      totalKills: 0,
-      bestKillsInRun: 0,
-      bestCoinsInRun: 0,
-      bestWeaponProgress: 0,
-      totalRuns: 0,
-      unlockedWeaponIds: [1],
-      unlockedLocationIds: ["desert"],
-      selectedLocationId: "desert",
-      lastRankId: 0,
-      soundEnabled: true,
-      vibrationEnabled: true,
-      showParticles: true,
-      showDamagePopups: true,
-      graphicsQuality: "high",
+      schemaVersion: 3, coins: 120, researchPoints: 3, damageLevel: 0, fireRateLevel: 0,
+      healthLevel: 0, shieldLevel: 0, magnetLevel: 0, critLevel: 0, totalKills: 0,
+      bossKills: 0, kingKills: 0, armoredKills: 0, bestKillsInRun: 0, bestCoinsInRun: 0,
+      bestWeaponProgress: 0, totalRuns: 0, unlockedWeaponIds: [1], unlockedLocationIds: ["desert"],
+      selectedLocationId: "desert", lastRankId: 0, soundEnabled: true, vibrationEnabled: true,
+      showParticles: true, showDamagePopups: true, graphicsQuality: "high",
+      techLevels: {}, forkChoices: {}, unlockedModIds: [], equippedModsByWeapon: {},
+      claimedAchievements: [], unlockedSkins: ["default"], selectedSkinId: "default",
     };
   }
 
   function loadProgress() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return defaultProgress();
-      const parsed = JSON.parse(raw);
-      const base = Object.assign(defaultProgress(), parsed || {});
-      if (!Array.isArray(base.unlockedWeaponIds) || !base.unlockedWeaponIds.length) base.unlockedWeaponIds = [1];
-      if (!Array.isArray(base.unlockedLocationIds) || !base.unlockedLocationIds.length) base.unlockedLocationIds = ["desert"];
+      const parsed = raw ? JSON.parse(raw) : null;
+      const base = T && typeof T.migrateProgress === "function"
+        ? T.migrateProgress(parsed)
+        : Object.assign(defaultProgress(), parsed || {});
       LOCATIONS.forEach((loc) => {
         if (base.totalKills >= loc.req && !base.unlockedLocationIds.includes(loc.id)) {
           base.unlockedLocationIds.push(loc.id);
         }
       });
       if (!base.unlockedLocationIds.includes(base.selectedLocationId)) base.selectedLocationId = "desert";
-      if (!["low", "medium", "high"].includes(base.graphicsQuality)) base.graphicsQuality = "high";
       return base;
     } catch (_) {
       return defaultProgress();
@@ -105,6 +98,10 @@
 
   function fmt(n) {
     return Math.max(0, Math.floor(Number(n) || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  }
+
+  function pctTxt(v) {
+    return `${Math.round((Number(v) || 0) * 100)}%`;
   }
 
   function costForUpgrade(u, lvl) {
@@ -127,14 +124,21 @@
   }
 
   let progress = loadProgress();
-  let currentScreen = "main"; // main | playing | upgrades | weapons | locations | profile | ranks | settings
+  let currentScreen = "main";
   let isPaused = false;
   let isGameOver = false;
   let hasSwiped = false;
   let graphicsInfoText = "";
   let weaponToastTimer = null;
   let rankToastTimer = null;
+  let achToastTimer = null;
   let lastRun = { weapon: "Ranger-9", progress: 0, damage: 29, kills: 0, coins: 0 };
+
+  // UI view state for 3.0 tactical screens
+  let selectedTechId = "fp_base";
+  let selectedModWeaponId = 1;
+  let selectedModSlot = "scope";
+  let selectedAchCat = "all";
 
   // Offline Web Audio synthesizer for crisp SFX
   let audioCtx = null;
@@ -176,12 +180,66 @@
     }
   }
 
+  function showToast(id, bodyId, text, duration, kind) {
+    const body = $(bodyId);
+    if (body) body.textContent = text;
+    show(id, true);
+    if (kind === "rank") {
+      clearTimeout(rankToastTimer);
+      rankToastTimer = setTimeout(() => show(id, false), duration);
+    } else if (kind === "ach") {
+      clearTimeout(achToastTimer);
+      achToastTimer = setTimeout(() => show(id, false), duration);
+    } else {
+      clearTimeout(weaponToastTimer);
+      weaponToastTimer = setTimeout(() => show(id, false), duration);
+    }
+  }
+
+  function showAchToast(kicker, body, duration) {
+    const kEl = $("toast-achievement-kicker");
+    if (kEl) kEl.textContent = kicker;
+    showToast("toast-achievement", "toast-achievement-body", body, duration || 3000, "ach");
+  }
+
+  function checkAchievements(silent) {
+    if (!T || !Array.isArray(T.ACHIEVEMENTS)) return false;
+    let newlyUnlocked = 0;
+    for (const ach of T.ACHIEVEMENTS) {
+      if (progress.claimedAchievements.includes(ach.id)) continue;
+      const curVal = T.getAchievementMetric(ach.metric, progress);
+      if (curVal >= ach.target) {
+        progress.claimedAchievements.push(ach.id);
+        progress.coins += ach.coins || 0;
+        progress.researchPoints += ach.rp || 0;
+        if (ach.skin && !progress.unlockedSkins.includes(ach.skin)) {
+          progress.unlockedSkins.push(ach.skin);
+        }
+        newlyUnlocked++;
+        if (!silent) {
+          const skinNote = ach.skin ? " + Скин!" : "";
+          showAchToast("ДОСТИЖЕНИЕ!", `${ach.title} (+${ach.coins}● +${ach.rp}◆${skinNote})`, 3400);
+          beep(940, 0.14, "triangle", 0.07);
+          vibrate(50);
+        }
+      }
+    }
+    if (newlyUnlocked > 0) {
+      saveProgress();
+      updateMainMenuHeader();
+      return true;
+    }
+    return false;
+  }
+
   function updateMainMenuHeader() {
     const rank = rankForKills(progress.totalKills);
     const loc = locationById(progress.selectedLocationId);
     $("menu-rank-text").textContent = rank.title;
     $("menu-coins-text").textContent = fmt(progress.coins);
     $("submenu-coins-text").textContent = fmt(progress.coins);
+    if ($("menu-rp-text")) $("menu-rp-text").textContent = fmt(progress.researchPoints);
+    if ($("submenu-rp-text")) $("submenu-rp-text").textContent = fmt(progress.researchPoints);
     const badge = $("menu-location-badge");
     badge.textContent = loc.title.toUpperCase();
     badge.style.color = loc.accent;
@@ -199,8 +257,399 @@
     if (screen !== "playing") {
       show("pause-overlay", false);
       show("gameover-overlay", false);
+      show("hud-env-banner", false);
     }
     if (isSub) renderSubmenu(screen);
+  }
+
+  // Exact HOI4 node coordinates (no overlap on the Defense fork!)
+  const NODE_W = 146;
+  const NODE_H = 76;
+  const ROW_Y = [46, 148, 250, 352, 454];
+  function getNodePos(node) {
+    let x = 16;
+    if (node.col === 0) x = 16;
+    else if (node.col === 1) x = 182;
+    else if (node.col === 2) {
+      if (node.id === "df_fork_armor") x = 348;
+      else if (node.id === "df_fork_regen") x = 512;
+      else x = 430;
+    } else if (node.col === 3) x = 678;
+    else if (node.col === 4) x = 844;
+    return { x, y: ROW_Y[node.row] || 46 };
+  }
+
+  function branchHeaderX(branchId) {
+    if (branchId === "firepower") return 16;
+    if (branchId === "weaponry") return 182;
+    if (branchId === "defense") return 430;
+    if (branchId === "tactics") return 678;
+    return 844;
+  }
+
+  function renderTechScreen(content) {
+    if (!T) {
+      content.innerHTML = `<div class="card"><div class="card-sub">Модуль технологий недоступен.</div></div>`;
+      return;
+    }
+    const selNode = T.getTechNode(selectedTechId) || T.TECH_NODES[0];
+    const selState = T.getTechState(selNode, progress);
+    const selLvl = (progress.techLevels && progress.techLevels[selNode.id]) || 0;
+    const isMax = selLvl >= selNode.maxLevel;
+    const cost = isMax ? 0 : T.getTechCost(selNode, selLvl);
+    const canBuy = (selState === "available" || selState === "researching") && !isMax && progress.researchPoints >= cost;
+
+    const canvasW = 1008;
+    const canvasH = 556;
+
+    // SVG connecting lines
+    const lines = [];
+    for (const node of T.TECH_NODES) {
+      const to = getNodePos(node);
+      const st = T.getTechState(node, progress);
+      for (const reqId of node.requires || []) {
+        const reqNode = T.getTechNode(reqId);
+        if (!reqNode) continue;
+        const from = getNodePos(reqNode);
+        const x1 = from.x + NODE_W / 2;
+        const y1 = from.y + NODE_H;
+        const x2 = to.x + NODE_W / 2;
+        const y2 = to.y;
+        const midY = (y1 + y2) / 2;
+        const stroke =
+          st === "unlocked" ? "#4ade80"
+          : st === "researching" ? "#38bdf8"
+          : st === "available" ? "#facc15"
+          : st === "fork_locked" ? "#ef4444"
+          : "#334155";
+        const dash = st === "fork_locked" ? "6,4" : st === "available" ? "5,3" : "";
+        const opacity = st === "locked" ? 0.45 : 0.9;
+        lines.push(
+          `<path d="M${x1},${y1} L${x1},${midY} L${x2},${midY} L${x2},${y2}" fill="none" stroke="${stroke}" stroke-width="${st === "unlocked" ? 3 : 2.2}" ${dash ? `stroke-dasharray="${dash}"` : ""} opacity="${opacity}"/>`
+        );
+      }
+    }
+
+    const stateLabels = {
+      unlocked: "ИЗУЧЕНА",
+      researching: "В ПРОЦЕССЕ",
+      available: "ДОСТУПНА",
+      fork_locked: "БЛОК РАЗВИЛКИ",
+      locked: "ЗАКРЫТА",
+    };
+
+    const headersHtml = T.TECH_BRANCHES.map((b) =>
+      `<div class="tech-col-header" style="left:${branchHeaderX(b.id)}px;color:${b.color};border-color:${b.color}66">${b.title.toUpperCase()}</div>`
+    ).join("");
+
+    const nodesHtml = T.TECH_NODES.map((n) => {
+      const pos = getNodePos(n);
+      const st = T.getTechState(n, progress);
+      const lvl = (progress.techLevels && progress.techLevels[n.id]) || 0;
+      const c = lvl >= n.maxLevel ? "МАКС" : `◆ ${T.getTechCost(n, lvl)}`;
+      const forkTag = n.exclusiveGroup ? `<span class="tn-fork">РАЗВИЛКА</span>` : "";
+      return `
+        <button class="tech-node state-${st} ${n.id === selNode.id ? "selected" : ""}" data-tech="${n.id}" style="left:${pos.x}px;top:${pos.y}px">
+          <div class="tn-top"><span>${n.icon} ${lvl}/${n.maxLevel}</span><span>${c}</span></div>
+          <div class="tn-title">${n.title}</div>
+          <div class="tn-meta"><span>${stateLabels[st]}</span>${forkTag}</div>
+        </button>`;
+    }).join("");
+
+    const reqText = (selNode.requires || []).length
+      ? selNode.requires.map((id) => {
+          const rn = T.getTechNode(id);
+          return rn ? rn.title : id;
+        }).join(selNode.requireAny ? " ИЛИ " : " + ")
+      : "Нет (стартовая технология)";
+
+    const branchChips = T.TECH_BRANCHES.map((b) =>
+      `<button class="filter-chip" data-jump-branch="${b.id}" style="border-color:${b.color}66;color:${b.color}">${b.title}</button>`
+    ).join("");
+
+    content.innerHTML = `
+      <div class="chip-strip">${branchChips}</div>
+      <div id="tech-graph-wrap" class="tech-graph-wrap">
+        <div class="tech-canvas" style="width:${canvasW}px;height:${canvasH}px">
+          <svg class="tech-svg" width="${canvasW}" height="${canvasH}">${lines.join("")}</svg>
+          ${headersHtml}
+          ${nodesHtml}
+        </div>
+      </div>
+      <div class="tech-detail-card">
+        <div class="card-row">
+          <div>
+            <div class="card-title">${selNode.icon} ${selNode.title}</div>
+            <div class="card-sub" style="color:#c4b5fd;font-weight:800">${stateLabels[selState]} • Ур. ${selLvl}/${selNode.maxLevel}</div>
+          </div>
+          <button id="btn-research-tech" class="btn-action" style="background:${canBuy ? "#a78bfa" : "#334155"};color:${canBuy ? "#110a24" : "#94a3b8"}" ${canBuy ? "" : "disabled"}>
+            ${isMax ? "МАКС" : selState === "fork_locked" ? "ЗАБЛОК." : `ИЗУЧИТЬ • ◆${cost}`}
+          </button>
+        </div>
+        <div class="card-sub" style="color:#e2e8f0">${selNode.desc}</div>
+        <div class="card-sub" style="font-size:10px;color:#94a3b8">Требуется: ${reqText}</div>
+      </div>`;
+
+    const wrap = $("tech-graph-wrap");
+    content.querySelectorAll("[data-jump-branch]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (wrap) wrap.scrollTo({ left: Math.max(0, branchHeaderX(btn.dataset.jumpBranch) - 24), behavior: "smooth" });
+      });
+    });
+    content.querySelectorAll("[data-tech]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const scrollL = wrap ? wrap.scrollLeft : 0;
+        const scrollT = wrap ? wrap.scrollTop : 0;
+        selectedTechId = btn.dataset.tech;
+        renderTechScreen(content);
+        const newWrap = $("tech-graph-wrap");
+        if (newWrap) {
+          newWrap.scrollLeft = scrollL;
+          newWrap.scrollTop = scrollT;
+        }
+      });
+    });
+    const resBtn = $("btn-research-tech");
+    if (resBtn) {
+      resBtn.addEventListener("click", () => {
+        const scrollL = wrap ? wrap.scrollLeft : 0;
+        const scrollT = wrap ? wrap.scrollTop : 0;
+        const node = T.getTechNode(selectedTechId);
+        if (!node) return;
+        const st = T.getTechState(node, progress);
+        const lvl = (progress.techLevels && progress.techLevels[node.id]) || 0;
+        const c = T.getTechCost(node, lvl);
+        if ((st !== "available" && st !== "researching") || lvl >= node.maxLevel || progress.researchPoints < c) return;
+        progress.researchPoints -= c;
+        progress.techLevels[node.id] = lvl + 1;
+        if (node.exclusiveGroup && !progress.forkChoices[node.exclusiveGroup]) {
+          progress.forkChoices[node.exclusiveGroup] = node.id;
+        }
+        checkAchievements(false);
+        saveProgress();
+        syncEngineConfig();
+        updateMainMenuHeader();
+        beep(760, 0.12, "triangle", 0.07);
+        vibrate(30);
+        renderTechScreen(content);
+        const newWrap = $("tech-graph-wrap");
+        if (newWrap) {
+          newWrap.scrollLeft = scrollL;
+          newWrap.scrollTop = scrollT;
+        }
+      });
+    }
+  }
+
+  function renderModsScreen(content) {
+    if (!T) return;
+    if (!progress.unlockedWeaponIds.includes(selectedModWeaponId)) {
+      selectedModWeaponId = progress.unlockedWeaponIds[0] || 1;
+    }
+    const weaponRow = WEAPONS.find((w) => w[0] === selectedModWeaponId) || WEAPONS[0];
+    const baseDmg = weaponRow[3];
+    const equipped = T.getEquippedModsForWeapon(progress, selectedModWeaponId);
+    const curStats = T.computePlayerStats(progress, selectedModWeaponId);
+    const curShotDmg = Math.round(baseDmg * (1 + curStats.dmgPct));
+
+    const weaponChips = progress.unlockedWeaponIds.slice().sort((a, b) => a - b).map((id) => {
+      const w = WEAPONS.find((x) => x[0] === id);
+      if (!w) return "";
+      return `<button class="filter-chip ${id === selectedModWeaponId ? "active" : ""}" data-mod-w="${id}">${w[1]}</button>`;
+    }).join("");
+
+    const slotTabs = T.MOD_SLOTS.map((sl) => {
+      const hasEq = !!equipped[sl.id];
+      return `<button class="filter-chip ${sl.id === selectedModSlot ? "active" : ""}" data-mod-slot="${sl.id}">${sl.icon} ${sl.title}${hasEq ? " •" : ""}</button>`;
+    }).join("");
+
+    const modsInSlot = T.WEAPON_MODS.filter((m) => m.slot === selectedModSlot);
+    const modsHtml = modsInSlot.map((m) => {
+      const unlocked = progress.unlockedModIds.includes(m.id);
+      const isEq = equipped[m.slot] === m.id;
+      const canBuy = !unlocked && progress.coins >= m.coins && progress.researchPoints >= m.rp;
+
+      // Live Before -> After stat preview!
+      const previewEq = Object.assign({}, equipped, { [m.slot]: isEq ? null : m.id });
+      const nextStats = T.computePlayerStats(progress, selectedModWeaponId, previewEq);
+      const nextDmg = Math.round(baseDmg * (1 + nextStats.dmgPct));
+      const dmgDiffCls = nextDmg > curShotDmg ? "mod-diff-up" : "";
+      const apDiffCls = nextStats.armorPierce > curStats.armorPierce ? "mod-diff-up" : "";
+      const magDiffCls = nextStats.magSize > curStats.magSize ? "mod-diff-up" : "";
+      const critDiffCls = nextStats.critChance > curStats.critChance ? "mod-diff-up" : "";
+
+      const costLabel = m.rp > 0 ? `${fmt(m.coins)}● + ${m.rp}◆` : `${fmt(m.coins)}●`;
+      const btnText = isEq ? "СНЯТЬ" : unlocked ? "УСТАНОВИТЬ" : `КУПИТЬ • ${costLabel}`;
+      const btnColor = isEq ? "#475569" : unlocked ? "#4ade80" : "#f5a623";
+
+      return `
+        <div class="card" style="border-color:${isEq ? "#4ade80" : unlocked ? "rgba(56,189,248,0.45)" : "rgba(255,255,255,0.12)"}">
+          <div class="card-row">
+            <div>
+              <div class="card-title">${m.title} ${isEq ? "✓" : ""}</div>
+              <div class="card-sub">${m.desc}</div>
+            </div>
+            <button class="btn-action" data-mod-action="${m.id}" style="background:${btnColor};color:${isEq ? "#fff" : "#10161c"}" ${unlocked || canBuy ? "" : "disabled"}>
+              ${btnText}
+            </button>
+          </div>
+          <div class="mod-diff-grid">
+            <div class="mod-diff-item"><span>Урон</span><strong class="${dmgDiffCls}">${curShotDmg} → ${nextDmg}</strong></div>
+            <div class="mod-diff-item"><span>Пробитие</span><strong class="${apDiffCls}">${pctTxt(curStats.armorPierce)} → ${pctTxt(nextStats.armorPierce)}</strong></div>
+            <div class="mod-diff-item"><span>Магазин</span><strong class="${magDiffCls}">${curStats.magSize} → ${nextStats.magSize}</strong></div>
+            <div class="mod-diff-item"><span>Крит</span><strong class="${critDiffCls}">${pctTxt(curStats.critChance)} → ${pctTxt(nextStats.critChance)}</strong></div>
+          </div>
+        </div>`;
+    }).join("");
+
+    content.innerHTML = `
+      <div class="card" style="padding:10px 12px;border-color:rgba(245,166,35,0.45)">
+        <div class="card-sub" style="font-weight:800;color:#fde68a">ТЕКУЩИЕ ХАРАКТЕРИСТИКИ • ${weaponRow[1]}</div>
+        <div class="mod-diff-grid">
+          <div class="mod-diff-item"><span>Урон выстр.</span><strong>${fmt(curShotDmg)}</strong></div>
+          <div class="mod-diff-item"><span>Пробитие брони</span><strong>${pctTxt(curStats.armorPierce)}</strong></div>
+          <div class="mod-diff-item"><span>Урон боссам</span><strong>+${pctTxt(curStats.bossDmgPct)}</strong></div>
+          <div class="mod-diff-item"><span>Перезарядка</span><strong>${curStats.reloadSec.toFixed(2)}с</strong></div>
+        </div>
+      </div>
+      <div class="chip-strip">${weaponChips}</div>
+      <div class="chip-strip">${slotTabs}</div>
+      ${modsHtml}`;
+
+    content.querySelectorAll("[data-mod-w]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedModWeaponId = Number(btn.dataset.modW);
+        renderModsScreen(content);
+      });
+    });
+    content.querySelectorAll("[data-mod-slot]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedModSlot = btn.dataset.modSlot;
+        renderModsScreen(content);
+      });
+    });
+    content.querySelectorAll("[data-mod-action]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mod = T.getModById(btn.dataset.modAction);
+        if (!mod) return;
+        const wKey = String(selectedModWeaponId);
+        if (!progress.equippedModsByWeapon[wKey]) progress.equippedModsByWeapon[wKey] = {};
+        const eq = progress.equippedModsByWeapon[wKey];
+
+        if (progress.unlockedModIds.includes(mod.id)) {
+          eq[mod.slot] = eq[mod.slot] === mod.id ? null : mod.id;
+          beep(600, 0.08, "triangle", 0.05);
+        } else {
+          if (progress.coins < mod.coins || progress.researchPoints < mod.rp) return;
+          progress.coins -= mod.coins;
+          progress.researchPoints -= mod.rp;
+          progress.unlockedModIds.push(mod.id);
+          eq[mod.slot] = mod.id;
+          beep(820, 0.12, "triangle", 0.07);
+          vibrate(30);
+          checkAchievements(false);
+        }
+        saveProgress();
+        syncEngineConfig();
+        updateMainMenuHeader();
+        renderModsScreen(content);
+      });
+    });
+  }
+
+  function renderBossesScreen(content) {
+    if (!T) return;
+    content.innerHTML = T.BOSS_CODEX.map((b) => {
+      const kills = b.id === "king" ? progress.kingKills : progress.armoredKills;
+      return `
+        <div class="card" style="border-color:${b.accent}88">
+          <div class="card-row">
+            <span class="card-badge" style="color:${b.accent};background:${b.accent}26">${b.badge}</span>
+            <span class="card-badge" style="color:#fef08a">Побеждено: ${fmt(kills)}</span>
+          </div>
+          <div class="card-title" style="font-size:19px">${b.name}</div>
+          <div class="card-sub" style="color:${b.accent};font-weight:800">${b.hpLabel}</div>
+          <div class="boss-ability-list">
+            ${b.abilities.map((a) => `<div class="boss-ability">• ${a}</div>`).join("")}
+          </div>
+          <div class="cond-box">
+            <div><strong style="color:#fde68a">Награда:</strong> ${b.reward}</div>
+            <div><strong style="color:#7dd3fc">Тактика:</strong> ${b.tip}</div>
+          </div>
+        </div>`;
+    }).join("") + `
+      <div class="card">
+        <div class="card-title">Общая статистика боссов</div>
+        <div class="stat-line"><span>Всего побеждено боссов</span><strong>${fmt(progress.bossKills)}</strong></div>
+        <div class="stat-line"><span>Король заражённых</span><strong>${fmt(progress.kingKills)}</strong></div>
+        <div class="stat-line"><span>Бронированный</span><strong>${fmt(progress.armoredKills)}</strong></div>
+      </div>`;
+  }
+
+  function renderAchievementsScreen(content) {
+    if (!T) return;
+    const skinsHtml = T.SKINS.map((sk) => {
+      const unlocked = progress.unlockedSkins.includes(sk.id);
+      const active = progress.selectedSkinId === sk.id;
+      return `
+        <button class="skin-chip ${active ? "active" : ""}" data-skin="${sk.id}" ${unlocked ? "" : "disabled"}>
+          <span class="skin-dot" style="background:${sk.accent}"></span>
+          <span>${unlocked ? sk.title : "🔒 " + sk.title}</span>
+        </button>`;
+    }).join("");
+
+    const catChips = T.ACH_CATEGORIES.map((c) =>
+      `<button class="filter-chip ${c.id === selectedAchCat ? "active" : ""}" data-ach-cat="${c.id}">${c.title}</button>`
+    ).join("");
+
+    const list = selectedAchCat === "all"
+      ? T.ACHIEVEMENTS
+      : T.ACHIEVEMENTS.filter((a) => a.cat === selectedAchCat);
+
+    const achHtml = list.map((a) => {
+      const done = progress.claimedAchievements.includes(a.id);
+      const cur = Math.min(a.target, T.getAchievementMetric(a.metric, progress));
+      const pct = Math.min(100, (cur / Math.max(1, a.target)) * 100);
+      const skinInfo = a.skin ? ` • +Скин` : "";
+      return `
+        <div class="card" style="border-color:${done ? "#4ade8099" : "rgba(255,255,255,0.12)"};background:${done ? "#13261d" : "#17232e"}">
+          <div class="card-row">
+            <div>
+              <div class="card-title">${done ? "🏆 " : ""}${a.title}</div>
+              <div class="card-sub">${a.desc}</div>
+            </div>
+            <div class="card-badge" style="color:${done ? "#4ade80" : "#fde68a"}">${done ? "ПОЛУЧЕНО" : `+${a.coins}● +${a.rp}◆${skinInfo}`}</div>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${done ? "#4ade80" : "#a78bfa"}"></div></div>
+          <div class="card-sub" style="text-align:right;font-weight:700">${fmt(cur)} / ${fmt(a.target)}</div>
+        </div>`;
+    }).join("");
+
+    content.innerHTML = `
+      <div class="card" style="padding:10px 12px;border-color:rgba(250,204,21,0.45)">
+        <div class="card-sub" style="color:#fde68a;font-weight:800">СКИН БОЙЦА (открываются за достижения)</div>
+        <div class="chip-strip">${skinsHtml}</div>
+      </div>
+      <div class="chip-strip">${catChips}</div>
+      ${achHtml}`;
+
+    content.querySelectorAll("[data-skin]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.skin;
+        if (!progress.unlockedSkins.includes(id)) return;
+        progress.selectedSkinId = id;
+        saveProgress();
+        syncEngineConfig();
+        beep(640, 0.08, "sine", 0.05);
+        renderAchievementsScreen(content);
+      });
+    });
+    content.querySelectorAll("[data-ach-cat]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedAchCat = btn.dataset.achCat;
+        renderAchievementsScreen(content);
+      });
+    });
   }
 
   function renderSubmenu(screen) {
@@ -209,12 +658,22 @@
       upgrades: "ПРОКАЧКА",
       weapons: `ОРУЖИЕ (${progress.unlockedWeaponIds.length}/25)`,
       locations: "ЛОКАЦИИ",
+      bosses: "БОССЫ",
+      tech: "ТЕХНОЛОГИИ (HOI4)",
+      mods: "МОДИФИКАЦИИ",
+      achievements: `НАГРАДЫ (${progress.claimedAchievements.length}/${T ? T.ACHIEVEMENTS.length : 18})`,
       profile: "ПРОФИЛЬ БОЙЦА",
       ranks: "ВОИНСКИЕ ЗВАНИЯ",
       settings: "НАСТРОЙКИ",
     };
     $("submenu-title").textContent = titles[screen] || "МЕНЮ";
     $("submenu-coins-text").textContent = fmt(progress.coins);
+    if ($("submenu-rp-text")) $("submenu-rp-text").textContent = fmt(progress.researchPoints);
+
+    if (screen === "tech") { renderTechScreen(content); return; }
+    if (screen === "mods") { renderModsScreen(content); return; }
+    if (screen === "bosses") { renderBossesScreen(content); return; }
+    if (screen === "achievements") { renderAchievementsScreen(content); return; }
 
     if (screen === "upgrades") {
       content.innerHTML = UPGRADES.map((u) => {
@@ -259,10 +718,10 @@
         });
       });
     } else if (screen === "weapons") {
-      const bonus = 1 + (progress.damageLevel || 0) * 0.06;
       content.innerHTML = WEAPONS.map(([id, name, unlockHp, baseDmg, color]) => {
         const unlocked = progress.unlockedWeaponIds.includes(id) || progress.bestWeaponProgress >= unlockHp;
-        const dmg = Math.round(baseDmg * bonus);
+        const st = T ? T.computePlayerStats(progress, id) : { dmgPct: (progress.damageLevel || 0) * 0.06 };
+        const dmg = Math.round(baseDmg * (1 + st.dmgPct));
         return `
           <div class="card" style="border-color:${unlocked ? color + "99" : "rgba(255,255,255,0.08)"};background:${unlocked ? "#1a2835" : "#131d25"}">
             <div class="card-row">
@@ -282,6 +741,13 @@
         const unlocked = progress.unlockedLocationIds.includes(loc.id) || progress.totalKills >= loc.req;
         const selected = progress.selectedLocationId === loc.id;
         const pct = loc.req > 0 ? Math.min(100, (progress.totalKills / loc.req) * 100) : 100;
+        const cond = T && T.LOCATION_CONDITIONS ? T.LOCATION_CONDITIONS[loc.id] : null;
+        const condHtml = cond
+          ? `<div class="cond-box">
+              <div><strong style="color:#fca5a5">Условия:</strong> ${cond.hazards.join(", ")}</div>
+              <div><strong style="color:#86efac">Бонус:</strong> ${cond.buff}</div>
+            </div>`
+          : "";
         return `
           <div class="card" style="background:${loc.bg};border:${selected ? "2px" : "1px"} solid ${loc.accent}${selected ? "" : "66"}">
             <div class="card-row">
@@ -292,6 +758,7 @@
             </div>
             <div class="card-title" style="font-size:18px">${loc.title}</div>
             <div class="card-sub" style="color:#d6dee6">${loc.sub}</div>
+            ${condHtml}
             ${!unlocked ? `<div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${loc.accent}"></div></div>` : ""}
             <div style="display:flex;justify-content:flex-end">
               <button class="btn-action" data-loc="${loc.id}" style="background:${loc.accent}" ${unlocked && !selected ? "" : "disabled"}>
@@ -327,6 +794,11 @@
         <div class="card">
           <div style="color:#f5a623;font-size:12px;font-weight:900;letter-spacing:0.8px">РЕКОРДЫ И СТАТИСТИКА</div>
           <div class="stat-line"><span>Всего уничтожено зомби</span><strong>${fmt(progress.totalKills)}</strong></div>
+          <div class="stat-line"><span>Побеждено боссов</span><strong>${fmt(progress.bossKills)}</strong></div>
+          <div class="stat-line"><span>Очки исследований (ОИ)</span><strong style="color:#c4b5fd">◆ ${fmt(progress.researchPoints)}</strong></div>
+          <div class="stat-line"><span>Изучено технологий</span><strong>${T ? T.countTechLevels(progress) : 0}</strong></div>
+          <div class="stat-line"><span>Открыто модификаций</span><strong>${progress.unlockedModIds.length} / ${T ? T.WEAPON_MODS.length : 15}</strong></div>
+          <div class="stat-line"><span>Достижения</span><strong>${progress.claimedAchievements.length} / ${T ? T.ACHIEVEMENTS.length : 18}</strong></div>
           <div class="stat-line"><span>Лучший забег (убийств)</span><strong>${fmt(progress.bestKillsInRun)}</strong></div>
           <div class="stat-line"><span>Лучший забег (монет)</span><strong>${fmt(progress.bestCoinsInRun)}</strong></div>
           <div class="stat-line"><span>Рекорд прогресса оружия</span><strong>${fmt(progress.bestWeaponProgress)}</strong></div>
@@ -409,25 +881,15 @@
       </div>`;
   }
 
-  function showToast(id, bodyId, text, duration, isRank) {
-    $(bodyId).textContent = text;
-    show(id, true);
-    if (isRank) {
-      clearTimeout(rankToastTimer);
-      rankToastTimer = setTimeout(() => show(id, false), duration);
-    } else {
-      clearTimeout(weaponToastTimer);
-      weaponToastTimer = setTimeout(() => show(id, false), duration);
-    }
-  }
-
   function startRun() {
     progress.totalRuns += 1;
+    checkAchievements(true);
     saveProgress();
     isPaused = false;
     isGameOver = false;
     hasSwiped = false;
     show("hud-swipe-hint", true);
+    show("hud-env-banner", false);
     syncEngineConfig();
     openScreen("playing");
     if (window.GameAPI) window.GameAPI.startGame();
@@ -438,6 +900,7 @@
     isGameOver = false;
     show("pause-overlay", false);
     show("gameover-overlay", false);
+    show("hud-env-banner", false);
     if (window.GameAPI) window.GameAPI.returnToMenu();
     openScreen("main");
   }
@@ -504,19 +967,80 @@
       const showBoss = bossName && bossMaxHp > 0;
       show("hud-boss-card", !!showBoss);
       if (showBoss) {
-        $("hud-boss-name").textContent = `БОСС • ${bossName}`;
+        $("hud-boss-name").textContent = bossName;
         $("hud-boss-hp").textContent = `${fmt(bossHp)} / ${fmt(bossMaxHp)}`;
         $("hud-boss-fill").style.width = `${Math.max(0, Math.min(100, (bossHp / bossMaxHp) * 100))}%`;
       }
+    },
+    onBossStatus: (rawJson) => {
+      if (currentScreen !== "playing") return;
+      try {
+        const b = rawJson ? JSON.parse(rawJson) : null;
+        if (!b) return;
+        const phaseEl = $("hud-boss-phase");
+        if (phaseEl) phaseEl.textContent = b.statusText || `ФАЗА ${b.phase || 1}`;
+        const armorWrap = $("hud-boss-armor-wrap");
+        const hasArmor = b.maxArmor > 0 && b.armor > 0;
+        if (armorWrap) armorWrap.classList.toggle("hidden", !hasArmor);
+        if (hasArmor) {
+          $("hud-boss-armor-fill").style.width = `${Math.max(0, Math.min(100, (b.armor / b.maxArmor) * 100))}%`;
+          $("hud-boss-armor-text").textContent = `БРОНЯ ${fmt(b.armor)}/${fmt(b.maxArmor)}`;
+        }
+      } catch (_) {}
+    },
+    onBossDefeated: (kind, name, rpReward, coinReward) => {
+      progress.bossKills += 1;
+      if (kind === "king") progress.kingKills += 1;
+      else if (kind === "armored") progress.armoredKills += 1;
+      progress.researchPoints += Math.max(1, Number(rpReward) || 2);
+      saveProgress();
+      updateMainMenuHeader();
+      beep(520, 0.22, "triangle", 0.08);
+      vibrate([45, 30, 60]);
+      showAchToast("БОСС ПОВЕРЖЕН!", `${name} • +${rpReward}◆ +${fmt(coinReward)}●`, 3400);
+      checkAchievements(false);
+    },
+    onAmmoChanged: (ammo, maxAmmo, reloading, streak) => {
+      if (currentScreen !== "playing") return;
+      const aEl = $("hud-ammo-text");
+      const fEl = $("hud-ammo-fill");
+      if (aEl && fEl) {
+        if (reloading) {
+          aEl.textContent = "ПЕРЕЗАРЯДКА...";
+          fEl.style.width = "100%";
+        } else {
+          aEl.textContent = `${ammo} / ${maxAmmo}`;
+          fEl.style.width = `${maxAmmo > 0 ? Math.max(0, Math.min(100, (ammo / maxAmmo) * 100)) : 100}%`;
+        }
+      }
+      const sEl = $("hud-streak-pill");
+      if (sEl) {
+        sEl.textContent = `🔥 ×${streak}`;
+        sEl.classList.toggle("hidden", (streak || 0) < 5);
+      }
+    },
+    onEnvEvent: (title, isHazard, sub) => {
+      if (currentScreen !== "playing") return;
+      const banner = $("hud-env-banner");
+      if (!banner) return;
+      if (!title) {
+        banner.classList.add("hidden");
+        return;
+      }
+      banner.classList.remove("hidden", "hazard", "buff");
+      banner.classList.add(isHazard ? "hazard" : "buff");
+      $("hud-env-text").textContent = title;
+      $("hud-env-sub").textContent = sub || "";
     },
     onWeaponUnlocked: (weaponId, weaponName, dmg) => {
       if (!progress.unlockedWeaponIds.includes(weaponId)) {
         progress.unlockedWeaponIds.push(weaponId);
         saveProgress();
+        checkAchievements(false);
       }
       beep(880, 0.16, "triangle", 0.08);
       vibrate(40);
-      showToast("toast-weapon", "toast-weapon-body", `${weaponName} • ${fmt(dmg)} урона`, 2400, false);
+      showToast("toast-weapon", "toast-weapon-body", `${weaponName} • ${fmt(dmg)} урона`, 2400, "weapon");
     },
     onKillScored: (isBoss) => {
       progress.totalKills += 1;
@@ -532,7 +1056,10 @@
       beep(isBoss ? 220 : 420, isBoss ? 0.2 : 0.06, isBoss ? "sawtooth" : "triangle", 0.045);
       if (rankedUp) {
         vibrate(70);
-        showToast("toast-rank", "toast-rank-body", r.title, 3200, true);
+        showToast("toast-rank", "toast-rank-body", r.title, 3200, "rank");
+      }
+      if (progress.totalKills % 5 === 0 || progress.totalKills === 1) {
+        checkAchievements(false);
       }
     },
     onCoinsEarned: (amount) => {
@@ -550,6 +1077,7 @@
     onGameOver: (killerName) => {
       isGameOver = true;
       isPaused = true;
+      checkAchievements(false);
       vibrate([80, 40, 120]);
       beep(160, 0.35, "sawtooth", 0.08);
       $("go-killer").textContent = `До вас добрался: ${killerName || "Зомби"}`;

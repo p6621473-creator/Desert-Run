@@ -68,9 +68,10 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 @Composable
-private fun MenuScreenFrame(
+internal fun MenuScreenFrame(
   title: String,
   coins: Int,
+  researchPoints: Int = 0,
   onBack: () -> Unit,
   content: @Composable () -> Unit,
 ) {
@@ -82,7 +83,7 @@ private fun MenuScreenFrame(
   ) {
     Row(
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
       modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -100,13 +101,27 @@ private fun MenuScreenFrame(
       Text(
         text = title,
         color = Color.White,
-        fontSize = 20.sp,
+        fontSize = 18.sp,
         fontWeight = FontWeight.Black,
-        letterSpacing = 0.6.sp,
+        letterSpacing = 0.4.sp,
         modifier = Modifier.weight(1f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
+      Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xD91E1636),
+        border = BorderStroke(1.dp, Color(0xFFA78BFA).copy(alpha = 0.65f)),
+        modifier = Modifier.testTag("submenu_rp_pill"),
+      ) {
+        Text(
+          text = "◆ $researchPoints",
+          color = Color(0xFFDDD6FE),
+          fontSize = 12.sp,
+          fontWeight = FontWeight.ExtraBold,
+          modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+        )
+      }
       Surface(
         shape = RoundedCornerShape(14.dp),
         color = Color(0xD92B210B),
@@ -115,18 +130,18 @@ private fun MenuScreenFrame(
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(4.dp),
-          modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+          modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
         ) {
           Icon(
             imageVector = Icons.Filled.MonetizationOn,
             contentDescription = null,
             tint = Color(0xFFFACC15),
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(15.dp),
           )
           Text(
             text = formatSpacedNumber(coins),
             color = Color(0xFFFEF08A),
-            fontSize = 13.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.ExtraBold,
           )
         }
@@ -153,7 +168,12 @@ fun UpgradesScreen(
   onBuy: (UpgradeType) -> Unit,
   onBack: () -> Unit,
 ) {
-  MenuScreenFrame(title = "ПРОКАЧКА", coins = progress.coins, onBack = onBack) {
+  MenuScreenFrame(
+    title = "ПРОКАЧКА",
+    coins = progress.coins,
+    researchPoints = progress.researchPoints,
+    onBack = onBack,
+  ) {
     LazyColumn(
       contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -275,7 +295,12 @@ fun WeaponsScreen(
   onBack: () -> Unit,
 ) {
   val dmgBonusFactor = 1.0 + progress.damageLevel * 0.06
-  MenuScreenFrame(title = "ОРУЖИЕ (${progress.unlockedWeaponIds.size}/25)", coins = progress.coins, onBack = onBack) {
+  MenuScreenFrame(
+    title = "ОРУЖИЕ (${progress.unlockedWeaponIds.size}/25)",
+    coins = progress.coins,
+    researchPoints = progress.researchPoints,
+    onBack = onBack,
+  ) {
     LazyColumn(
       contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -352,7 +377,12 @@ fun LocationsScreen(
   onSelect: (String) -> Unit,
   onBack: () -> Unit,
 ) {
-  MenuScreenFrame(title = "ЛОКАЦИИ", coins = progress.coins, onBack = onBack) {
+  MenuScreenFrame(
+    title = "ЛОКАЦИИ",
+    coins = progress.coins,
+    researchPoints = progress.researchPoints,
+    onBack = onBack,
+  ) {
     LazyColumn(
       contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -427,6 +457,34 @@ fun LocationsScreen(
               fontSize = 12.sp,
             )
 
+            TacticsCatalog.LOCATION_CONDITIONS[loc.id]?.let { cond ->
+              Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color.Black.copy(alpha = 0.28f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)),
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Column(
+                  verticalArrangement = Arrangement.spacedBy(3.dp),
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                ) {
+                  cond.hazards.forEach { hazard ->
+                    Text(
+                      text = "⚠ $hazard",
+                      color = Color(0xFFFCA5A5),
+                      fontSize = 11.sp,
+                    )
+                  }
+                  Text(
+                    text = "✦ ${cond.buff}",
+                    color = Color(0xFF86EFAC),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                }
+              }
+            }
+
             if (!unlocked) {
               LinearProgressIndicator(
                 progress = { ratio },
@@ -480,7 +538,12 @@ fun ProfileScreen(
     ((progress.totalKills - rank.requiredKills).toFloat() / span.toFloat()).coerceIn(0f, 1f)
   } else 1f
 
-  MenuScreenFrame(title = "ПРОФИЛЬ БОЙЦА", coins = progress.coins, onBack = onBack) {
+  MenuScreenFrame(
+    title = "ПРОФИЛЬ БОЙЦА",
+    coins = progress.coins,
+    researchPoints = progress.researchPoints,
+    onBack = onBack,
+  ) {
     LazyColumn(
       contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -547,12 +610,23 @@ fun ProfileScreen(
           ) {
             Text("РЕКОРДЫ И СТАТИСТИКА", color = Color(0xFFF5A623), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
             ProfileStatLine("Всего уничтожено зомби", formatSpacedNumber(progress.totalKills))
+            ProfileStatLine("Побеждено боссов", "${progress.bossKills} (Король: ${progress.kingKills})")
             ProfileStatLine("Лучший забег (убийств)", formatSpacedNumber(progress.bestKillsInRun))
             ProfileStatLine("Лучший забег (монет)", formatSpacedNumber(progress.bestCoinsInRun))
             ProfileStatLine("Рекорд прогресса оружия", formatSpacedNumber(progress.bestWeaponProgress))
             ProfileStatLine("Всего вылазок", formatSpacedNumber(progress.totalRuns))
             ProfileStatLine("Открыто оружия", "${progress.unlockedWeaponIds.size} / 25")
             ProfileStatLine("Открыто локаций", "${progress.unlockedLocationIds.size} / 6")
+            ProfileStatLine("Очки исследований (ОИ)", formatSpacedNumber(progress.researchPoints))
+            ProfileStatLine("Изучено технологий", "${TacticsCatalog.countTechLevels(progress)} ур.")
+            ProfileStatLine("Модификаций оружия", "${progress.unlockedModIds.size} / 15")
+            ProfileStatLine("Достижения", "${progress.claimedAchievements.size} / ${TacticsCatalog.ACHIEVEMENTS.size}")
+            ProfileStatLine("Облик бойца", TacticsCatalog.skinById(progress.selectedSkinId).title)
+            val cls = CombatOperationsCatalog.classById(progress.selectedClassId)
+            ProfileStatLine("Активный класс", "${cls.title} (Ур. ${progress.classLevelOf(cls.id)})")
+            ProfileStatLine("Использований снаряжения", formatSpacedNumber(progress.gearUsesCount))
+            ProfileStatLine("Случайных событий", formatSpacedNumber(progress.totalEventsCompleted))
+            ProfileStatLine("Награды за события", "${formatSpacedNumber(progress.eventRewardsEarned)} монет")
           }
         }
       }
@@ -577,7 +651,12 @@ fun RanksScreen(
   onBack: () -> Unit,
 ) {
   val currentRank = GameCatalog.rankForKills(progress.totalKills)
-  MenuScreenFrame(title = "ВОИНСКИЕ ЗВАНИЯ", coins = progress.coins, onBack = onBack) {
+  MenuScreenFrame(
+    title = "ВОИНСКИЕ ЗВАНИЯ",
+    coins = progress.coins,
+    researchPoints = progress.researchPoints,
+    onBack = onBack,
+  ) {
     LazyColumn(
       contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -647,7 +726,12 @@ fun SettingsScreen(
 ) {
   var confirmReset by remember { mutableStateOf(false) }
 
-  MenuScreenFrame(title = "НАСТРОЙКИ", coins = progress.coins, onBack = onBack) {
+  MenuScreenFrame(
+    title = "НАСТРОЙКИ",
+    coins = progress.coins,
+    researchPoints = progress.researchPoints,
+    onBack = onBack,
+  ) {
     Column(
       verticalArrangement = Arrangement.spacedBy(10.dp),
       modifier = Modifier
@@ -685,7 +769,7 @@ fun SettingsScreen(
     AlertDialog(
       onDismissRequest = { confirmReset = false },
       title = { Text("Сброс прогресса") },
-      text = { Text("Удалить монеты, улучшения, звания, рекорды и открытые локации?") },
+      text = { Text("Удалить монеты, ОИ, технологии, модификации, достижения, облики, звания, рекорды и локации?") },
       confirmButton = {
         Button(
           onClick = {

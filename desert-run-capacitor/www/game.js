@@ -217,19 +217,41 @@
   const muzzleVec = new THREE.Vector3();
   const INITIAL_WEAPON = window.DesertEntities.WEAPONS[0];
 
-  // Permanent player upgrade config synced from Android SharedPreferences
+  // Permanent player upgrade + HOI4 Tech Tree + Weapon Mods config
   const config = {
     locationId: "desert",
     graphicsQuality: "high",
-    damageBonusPct: 0,    // +6% per Damage level (max +120%)
-    fireRateBonus: 0,     // +0.28 shots/s per Fire Rate level
-    maxHp: 1,             // 1 + Health level (max 11)
-    startingShield: 0,    // floor(Shield level / 2)
-    maxShield: 3,         // 3 + floor(Shield level / 2)
-    magnetRadius: 2.6,    // 2.6 + Magnet level * 0.7
-    critChance: 0.15,     // 0.15 + Crit level * 0.04
+    damageBonusPct: 0,
+    fireRateBonus: 0,
+    fireRatePct: 0,
+    maxHp: 1,
+    startingShield: 0,
+    maxShield: 3,
+    shieldStrength: 0,
+    dmgReduction: 0,
+    regenSec: 0,
+    magnetRadius: 2.6,
+    critChance: 0.15,
+    critMult: 1.75,
+    armorPierce: 0,
+    bossDmgPct: 0,
+    slowPct: 0,
+    specialAmmo: 0,
+    magSize: 28,
+    reloadSec: 0.72,
+    coinPct: 0,
+    killRewardPct: 0,
+    boostEffPct: 0,
+    streakBonusPct: 0,
+    rpBonus: 0,
+    bonusDurationPct: 0,
+    hazardResist: 0,
+    selectedSkinId: "default",
+    modVisuals: {},
+    equippedModsByWeapon: {},
     showParticles: true,
     showDamagePopups: true,
+    _rawProgress: null,
   };
 
   // Core game state
@@ -243,6 +265,11 @@
     damage: INITIAL_WEAPON.zombieDmg,
     fireRate: 3.8,
     fireCooldown: 0,
+    ammo: 28,
+    maxAmmo: 28,
+    reloadTimer: 0,
+    streak: 0,
+    regenTimer: 0,
     boostsCollected: 0,
     zombiesDefeated: 0,
     runCoins: 0,
@@ -255,6 +282,21 @@
     damageMult: 1,
     multTimer: 0,
     bossInfo: null,
+    // Environmental condition & temp pickup timers
+    envCycleTimer: 16.0,
+    envEventTimer: 0,
+    envEventActive: false,
+    envEventLabel: "",
+    tempSpeedBonus: 0,
+    tempSpeedTimer: 0,
+    tempDmgBonus: 0,
+    tempDmgTimer: 0,
+    tempProtectTimer: 0,
+    tempMagnetTimer: 0,
+    hazardSlowTimer: 0,
+    hazardIceTimer: 0,
+    baseFogNear: initBiome.fogNear,
+    baseFogFar: initBiome.fogFar,
     paused: false,
     gameOver: false,
     deathBy: "",
@@ -269,12 +311,62 @@
 
   function computeSingleShotDamage() {
     const raw = Math.max(10, state.baseWeaponDamage + state.boostDamageBonus);
-    return Math.round(raw * (1 + config.damageBonusPct));
+    const streakTiers = Math.min(5, Math.floor((state.streak || 0) / 5));
+    const streakMult = 1 + streakTiers * (config.streakBonusPct || 0);
+    const tempMult = 1 + (state.tempDmgTimer > 0 ? state.tempDmgBonus : 0);
+    return Math.round(raw * (1 + config.damageBonusPct) * streakMult * tempMult);
+  }
+
+  function refreshWeaponModStats() {
+    if (!window.DesertTactics || !config._rawProgress) return;
+    const weaponId = state.weaponTierIndex + 1;
+    const st = window.DesertTactics.computePlayerStats(config._rawProgress, weaponId);
+    config.damageBonusPct = st.dmgPct;
+    config.fireRateBonus = st.fireRateBonus;
+    config.fireRatePct = st.fireRatePct;
+    config.critChance = st.critChance;
+    config.critMult = st.critMult;
+    config.armorPierce = st.armorPierce;
+    config.bossDmgPct = st.bossDmgPct;
+    config.slowPct = st.slowPct;
+    config.specialAmmo = st.specialAmmo;
+    config.maxHp = st.maxHp;
+    config.startingShield = st.startingShield;
+    config.maxShield = st.maxShield;
+    config.shieldStrength = st.shieldStrength;
+    config.dmgReduction = st.dmgReduction;
+    config.regenSec = st.regenSec;
+    config.magnetRadius = st.magnetRadius;
+    config.magSize = st.magSize;
+    config.reloadSec = st.reloadSec;
+    config.coinPct = st.coinPct;
+    config.killRewardPct = st.killRewardPct;
+    config.boostEffPct = st.boostEffPct;
+    config.streakBonusPct = st.streakBonusPct;
+    config.rpBonus = st.rpBonus;
+    config.bonusDurationPct = st.bonusDurationPct;
+    config.hazardResist = st.hazardResist;
+    config.modVisuals = st.modVisuals || {};
+
+    if (typeof soldier.applyWeaponMods === "function") {
+      soldier.applyWeaponMods(config.modVisuals);
+    }
+    if (typeof entities.setTacticalStats === "function") {
+      entities.setTacticalStats({
+        armorPierce: config.armorPierce,
+        bossDmgPct: config.bossDmgPct,
+        slowPct: config.slowPct,
+        specialAmmo: config.specialAmmo,
+        boostEffPct: config.boostEffPct,
+      });
+    }
   }
 
   function applyLocation(locationId) {
     const biome = road.applyLocation(locationId);
     config.locationId = biome.id;
+    state.baseFogNear = biome.fogNear;
+    state.baseFogFar = biome.fogFar;
     scene.background.setHex(biome.fogColor);
     scene.fog.color.setHex(biome.fogColor);
     scene.fog.near = biome.fogNear;
@@ -313,20 +405,28 @@
     }
     if (!parsed || typeof parsed !== "object") return;
 
-    const dmgLvl = Math.max(0, Math.min(20, Number(parsed.damageLevel) || 0));
-    const rateLvl = Math.max(0, Math.min(15, Number(parsed.fireRateLevel) || 0));
-    const hpLvl = Math.max(0, Math.min(10, Number(parsed.healthLevel) || 0));
-    const shieldLvl = Math.max(0, Math.min(10, Number(parsed.shieldLevel) || 0));
-    const magnetLvl = Math.max(0, Math.min(10, Number(parsed.magnetLevel) || 0));
-    const critLvl = Math.max(0, Math.min(10, Number(parsed.critLevel) || 0));
+    config._rawProgress = parsed;
+    if (window.DesertTactics) {
+      refreshWeaponModStats();
+      const skinDef = window.DesertTactics.getSkinById(parsed.selectedSkinId || "default");
+      config.selectedSkinId = skinDef.id;
+      if (typeof soldier.applySoldierSkin === "function") soldier.applySoldierSkin(skinDef);
+    } else {
+      const dmgLvl = Math.max(0, Math.min(20, Number(parsed.damageLevel) || 0));
+      const rateLvl = Math.max(0, Math.min(15, Number(parsed.fireRateLevel) || 0));
+      const hpLvl = Math.max(0, Math.min(10, Number(parsed.healthLevel) || 0));
+      const shieldLvl = Math.max(0, Math.min(10, Number(parsed.shieldLevel) || 0));
+      const magnetLvl = Math.max(0, Math.min(10, Number(parsed.magnetLevel) || 0));
+      const critLvl = Math.max(0, Math.min(10, Number(parsed.critLevel) || 0));
+      config.damageBonusPct = dmgLvl * 0.06;
+      config.fireRateBonus = rateLvl * 0.28;
+      config.maxHp = 1 + hpLvl;
+      config.startingShield = Math.floor((shieldLvl + 1) / 2);
+      config.maxShield = Math.max(3, 3 + Math.floor(shieldLvl / 2));
+      config.magnetRadius = 2.6 + magnetLvl * 0.7;
+      config.critChance = 0.15 + critLvl * 0.04;
+    }
 
-    config.damageBonusPct = dmgLvl * 0.06;
-    config.fireRateBonus = rateLvl * 0.28;
-    config.maxHp = 1 + hpLvl;
-    config.startingShield = Math.floor((shieldLvl + 1) / 2); // +1 shield at lv1, lv3, lv5, lv7, lv9
-    config.maxShield = Math.max(3, 3 + Math.floor(shieldLvl / 2));
-    config.magnetRadius = 2.6 + magnetLvl * 0.7;
-    config.critChance = 0.15 + critLvl * 0.04;
     config.showParticles = parsed.showParticles !== false;
     config.showDamagePopups = parsed.showDamagePopups !== false;
 
@@ -350,9 +450,11 @@
 
     state.damage = computeSingleShotDamage();
     state.maxHp = config.maxHp;
+    state.maxAmmo = config.magSize;
     if (state.menuMode) {
       state.hp = config.maxHp;
       state.shieldCharges = config.startingShield;
+      state.ammo = state.maxAmmo;
       soldier.setShieldActive(state.shieldCharges > 0);
     }
     emitState(true);
@@ -481,6 +583,8 @@
       state.maxHp,
       state.runCoins
     );
+    notifyBridge("onBossStatus", JSON.stringify(boss || null));
+    notifyBridge("onAmmoChanged", state.ammo, state.maxAmmo, state.reloadTimer > 0, state.streak);
   }
 
   function switchLane(delta) {
@@ -510,23 +614,43 @@
     state.laneIndex = 1;
     state.currentX = 0;
     state.lateralVelocity = 0;
+    state.weaponTierIndex = 0;
+    if (window.DesertTactics && config._rawProgress) refreshWeaponModStats();
     state.baseWeaponDamage = INITIAL_WEAPON.zombieDmg;
     state.boostDamageBonus = 0;
     state.damage = computeSingleShotDamage();
-    state.fireRate = Math.min(11.0, 3.8 + config.fireRateBonus);
+    state.fireRate = Math.min(12.5, (3.8 + config.fireRateBonus) * (1 + config.fireRatePct));
     state.fireCooldown = 0;
+    state.maxAmmo = config.magSize;
+    state.ammo = state.maxAmmo;
+    state.reloadTimer = 0;
+    state.streak = 0;
+    state.regenTimer = 0;
     state.boostsCollected = 0;
     state.zombiesDefeated = 0;
     state.runCoins = 0;
     state.maxHp = config.maxHp;
     state.hp = config.maxHp;
-    state.weaponTierIndex = 0;
     state.weaponColor = INITIAL_WEAPON.color;
     state.weaponName = INITIAL_WEAPON.name;
     state.shieldCharges = Math.min(config.maxShield, config.startingShield);
     state.damageMult = 1;
     state.multTimer = 0;
     state.bossInfo = null;
+    state.envCycleTimer = 15.0;
+    state.envEventTimer = 0;
+    state.envEventActive = false;
+    state.envEventLabel = "";
+    state.tempSpeedBonus = 0;
+    state.tempSpeedTimer = 0;
+    state.tempDmgBonus = 0;
+    state.tempDmgTimer = 0;
+    state.tempProtectTimer = 0;
+    state.tempMagnetTimer = 0;
+    state.hazardSlowTimer = 0;
+    state.hazardIceTimer = 0;
+    scene.fog.near = state.baseFogNear;
+    scene.fog.far = state.baseFogFar;
     state.cameraShake = 0;
     state.paused = false;
     state.gameOver = false;
@@ -534,8 +658,13 @@
 
     road.reset();
     soldier.reset();
+    if (window.DesertTactics) {
+      soldier.applyWeaponMods(config.modVisuals);
+      soldier.applySoldierSkin(window.DesertTactics.getSkinById(config.selectedSkinId));
+    }
     soldier.setShieldActive(state.shieldCharges > 0);
     entities.reset();
+    notifyBridge("onEnvEvent", "", false, "");
     camera.position.copy(CAM_BASE_POS);
     camera.lookAt(CAM_LOOK_AHEAD);
     lastFrameTime = performance.now();
@@ -646,13 +775,15 @@
       if (state.gameOver) return;
       const maxBonus = window.DesertEntities.MAX_BOOST_DAMAGE_BONUS;
       const minBonus = -(state.baseWeaponDamage - 10);
+      const effMult = 1 + (config.boostEffPct || 0);
+      const durMult = 1 + (config.bonusDurationPct || 0);
       state.boostsCollected += 1;
       if (boost.dmgAdd) {
-        state.boostDamageBonus = Math.max(minBonus, Math.min(maxBonus, state.boostDamageBonus + boost.dmgAdd));
+        state.boostDamageBonus = Math.max(minBonus, Math.min(maxBonus, state.boostDamageBonus + Math.round(boost.dmgAdd * effMult)));
         state.damage = computeSingleShotDamage();
       }
       if (boost.rateAdd) {
-        state.fireRate = Math.max(2.0, Math.min(11.0, state.fireRate + boost.rateAdd));
+        state.fireRate = Math.max(2.0, Math.min(12.5, state.fireRate + boost.rateAdd * effMult));
       }
       if (boost.shieldAdd) {
         state.shieldCharges = Math.min(config.maxShield, state.shieldCharges + boost.shieldAdd);
@@ -660,7 +791,7 @@
       }
       if (boost.mult && boost.mult > 1) {
         state.damageMult = Math.min(2, boost.mult);
-        state.multTimer = 6.0;
+        state.multTimer = 6.0 * durMult;
       }
       soldier.pulseBoostAura(boost.color);
       state.cameraShake = 0.14;
@@ -670,14 +801,16 @@
       if (state.gameOver) return;
       const maxBonus = window.DesertEntities.MAX_BOOST_DAMAGE_BONUS;
       const minBonus = -(state.baseWeaponDamage - 10);
+      const effMult = gateDef.positive ? (1 + (config.boostEffPct || 0)) : 1;
+      const durMult = 1 + (config.bonusDurationPct || 0);
       const fx = gateDef.effect || {};
       if (gateDef.positive) state.boostsCollected += 1;
       if (fx.dmgAdd) {
-        state.boostDamageBonus = Math.max(minBonus, Math.min(maxBonus, state.boostDamageBonus + fx.dmgAdd));
+        state.boostDamageBonus = Math.max(minBonus, Math.min(maxBonus, state.boostDamageBonus + Math.round(fx.dmgAdd * effMult)));
         state.damage = computeSingleShotDamage();
       }
       if (fx.rateAdd) {
-        state.fireRate = Math.max(2.0, Math.min(11.0, state.fireRate + fx.rateAdd));
+        state.fireRate = Math.max(2.0, Math.min(12.5, state.fireRate + fx.rateAdd * effMult));
       }
       if (fx.shieldAdd) {
         state.shieldCharges = Math.min(config.maxShield, state.shieldCharges + fx.shieldAdd);
@@ -685,7 +818,7 @@
       }
       if (fx.mult && fx.mult > 1) {
         state.damageMult = Math.min(2, fx.mult);
-        state.multTimer = 6.0;
+        state.multTimer = 6.0 * durMult;
       }
       soldier.pulseBoostAura(gateDef.color);
       state.cameraShake = gateDef.positive ? 0.18 : 0.3;
@@ -697,9 +830,14 @@
       state.weaponName = weapon.name;
       state.weaponColor = weapon.color;
       state.baseWeaponDamage = weapon.zombieDmg;
+      if (window.DesertTactics && config._rawProgress) refreshWeaponModStats();
       state.damage = computeSingleShotDamage();
-      state.fireRate = Math.min(11.0, state.fireRate + weapon.rateBonus);
+      state.maxAmmo = config.magSize;
+      state.ammo = state.maxAmmo;
+      state.reloadTimer = 0;
+      state.fireRate = Math.min(12.5, (state.fireRate + weapon.rateBonus) * (1 + config.fireRatePct * 0.15));
       soldier.applyWeaponTier(weapon.color, weapon.twin, weapon.scale, weapon.id);
+      soldier.applyWeaponMods(config.modVisuals);
       soldier.pulseBoostAura(weapon.color);
       state.cameraShake = 0.28;
       notifyBridge("onWeaponUnlocked", weapon.id, weapon.name, state.damage);
@@ -708,6 +846,8 @@
     onZombieDefeated: (isBoss) => {
       if (state.gameOver) return;
       state.zombiesDefeated += 1;
+      state.streak += 1;
+      state.damage = computeSingleShotDamage();
       if (isBoss) {
         state.cameraShake = 0.42;
         soldier.pulseBoostAura(0xfacc15);
@@ -715,9 +855,19 @@
       notifyBridge("onKillScored", isBoss ? 1 : 0);
       emitState(true);
     },
+    onBossDefeated: (bossKind, bossName, rpReward, coinReward) => {
+      if (state.gameOver) return;
+      const totalRp = Math.max(1, (rpReward || 2) + (config.rpBonus || 0));
+      const bonusCoins = Math.round((coinReward || 30) * (1 + (config.coinPct || 0) + (config.killRewardPct || 0)));
+      state.runCoins += bonusCoins;
+      notifyBridge("onCoinsEarned", bonusCoins);
+      notifyBridge("onBossDefeated", bossKind, bossName, totalRp, bonusCoins);
+      emitState(true);
+    },
     onCoinCollected: (amount) => {
       if (state.gameOver) return;
-      const safeAmount = Math.max(1, Math.round(amount || 1));
+      const streakMult = 1 + Math.min(5, Math.floor((state.streak || 0) / 5)) * (config.streakBonusPct || 0);
+      const safeAmount = Math.max(1, Math.round((amount || 1) * (1 + (config.coinPct || 0)) * streakMult));
       state.runCoins += safeAmount;
       notifyBridge("onCoinsEarned", safeAmount);
       emitState(false);
@@ -733,10 +883,72 @@
       state.cameraShake = 0.24;
       emitState(true);
     },
+    onHazardHit: (type) => {
+      if (state.gameOver) return;
+      const resist = 1 - (config.hazardResist || 0);
+      if (type === "ice") {
+        state.hazardIceTimer = 3.5 * resist;
+        state.hazardSlowTimer = 2.0 * resist;
+        notifyBridge("onEnvEvent", "ГОЛОЛЁД — СКОЛЬЗКО!", true, "");
+      } else if (type === "toxic") {
+        state.hazardSlowTimer = 2.6 * resist;
+        if (state.shieldCharges > 0 && Math.random() < 0.45 * resist) {
+          state.shieldCharges -= 1;
+          soldier.setShieldActive(state.shieldCharges > 0);
+        }
+        soldier.triggerDamageHit();
+        notifyBridge("onEnvEvent", "ТОКСИЧНАЯ ЗОНА!", true, "");
+      } else if (type === "rubble") {
+        state.hazardSlowTimer = 1.6 * resist;
+        state.cameraShake = 0.24;
+        notifyBridge("onEnvEvent", "ЗАВАЛ НА ПОЛОСЕ!", true, "");
+      }
+      emitState(true);
+    },
+    onEnvPickup: (locId, label) => {
+      if (state.gameOver) return;
+      const dur = 8.0 * (1 + (config.bonusDurationPct || 0));
+      if (locId === "desert") {
+        state.tempSpeedBonus = 0.22;
+        state.tempSpeedTimer = dur;
+      } else if (locId === "abandoned_city") {
+        state.maxAmmo = Math.min(99, Math.round(config.magSize * 1.35));
+        state.ammo = state.maxAmmo;
+        state.reloadTimer = 0;
+      } else if (locId === "military_base") {
+        state.shieldCharges = Math.min(config.maxShield, state.shieldCharges + 1);
+        soldier.setShieldActive(true);
+      } else if (locId === "infected_forest") {
+        state.tempMagnetTimer = dur;
+        entities.setVisualOptions({ magnetRadius: config.magnetRadius * 1.4 });
+      } else if (locId === "frozen_zone") {
+        state.tempProtectTimer = dur;
+      } else if (locId === "industrial_zone") {
+        state.tempDmgBonus = 0.25;
+        state.tempDmgTimer = dur;
+        state.damage = computeSingleShotDamage();
+      }
+      soldier.pulseBoostAura(0x4ade80);
+      notifyBridge("onEnvEvent", `БОНУС: ${label}`, false, label);
+      emitState(true);
+    },
     onZombieImpact: (info) => {
       if (state.gameOver) return;
+      state.streak = 0;
+      state.damage = computeSingleShotDamage();
+      // Temporary freeze-protection or tech damage-reduction dodge
+      const blockChance = Math.min(0.65, (config.dmgReduction || 0) + (state.tempProtectTimer > 0 ? 0.20 : 0));
+      if (blockChance > 0 && Math.random() < blockChance) {
+        soldier.pulseBoostAura(0x38bdf8);
+        state.cameraShake = 0.16;
+        emitState(true);
+        return;
+      }
       if (state.shieldCharges > 0) {
-        state.shieldCharges -= 1;
+        // Shield Strength gives a chance to keep the shield charge on absorb!
+        if (!(config.shieldStrength > 0 && Math.random() < config.shieldStrength)) {
+          state.shieldCharges -= 1;
+        }
         soldier.setShieldActive(state.shieldCharges > 0);
         soldier.pulseBoostAura(0x38bdf8);
         soldier.triggerDamageHit();
@@ -796,10 +1008,69 @@
         }
       }
 
+      // Passive HP regen from «Медкомплекс» fork
+      if (config.regenSec > 0 && state.hp < state.maxHp) {
+        state.regenTimer += dt;
+        if (state.regenTimer >= config.regenSec) {
+          state.regenTimer = 0;
+          state.hp = Math.min(state.maxHp, state.hp + 1);
+          soldier.pulseBoostAura(0x4ade80);
+          emitState(true);
+        }
+      }
+
+      // Temp pickup & hazard timers
+      if (state.tempSpeedTimer > 0) state.tempSpeedTimer = Math.max(0, state.tempSpeedTimer - dt);
+      if (state.tempDmgTimer > 0) {
+        state.tempDmgTimer = Math.max(0, state.tempDmgTimer - dt);
+        if (state.tempDmgTimer <= 0) state.damage = computeSingleShotDamage();
+      }
+      if (state.tempProtectTimer > 0) state.tempProtectTimer = Math.max(0, state.tempProtectTimer - dt);
+      if (state.tempMagnetTimer > 0) {
+        state.tempMagnetTimer = Math.max(0, state.tempMagnetTimer - dt);
+        if (state.tempMagnetTimer <= 0) entities.setVisualOptions({ magnetRadius: config.magnetRadius });
+      }
+      if (state.hazardSlowTimer > 0) state.hazardSlowTimer = Math.max(0, state.hazardSlowTimer - dt);
+      if (state.hazardIceTimer > 0) state.hazardIceTimer = Math.max(0, state.hazardIceTimer - dt);
+
+      // Periodic Location Environmental Event (dynamic fog visibility + warning banner)
+      const locCond = window.DesertTactics ? window.DesertTactics.LOCATION_CONDITIONS[config.locationId] : null;
+      if (locCond) {
+        if (state.envEventActive) {
+          state.envEventTimer -= dt;
+          if (state.envEventTimer <= 0) {
+            state.envEventActive = false;
+            state.envCycleTimer = 20.0 + Math.random() * 8.0;
+            notifyBridge("onEnvEvent", "", false, "");
+          }
+        } else {
+          state.envCycleTimer -= dt;
+          if (state.envCycleTimer <= 0) {
+            state.envEventActive = true;
+            state.envEventTimer = 7.5;
+            state.envEventLabel = locCond.eventTitle;
+            notifyBridge("onEnvEvent", locCond.eventTitle, true, locCond.buff);
+          }
+        }
+        const resistFactor = 1 - (config.hazardResist || 0) * 0.55;
+        const targetNear = state.envEventActive
+          ? THREE.MathUtils.lerp(state.baseFogNear, locCond.fogEventNear, resistFactor)
+          : state.baseFogNear;
+        const targetFar = state.envEventActive
+          ? THREE.MathUtils.lerp(state.baseFogFar, locCond.fogEventFar, resistFactor)
+          : state.baseFogFar;
+        scene.fog.near = THREE.MathUtils.lerp(scene.fog.near, targetNear, Math.min(1, dt * 1.4));
+        scene.fog.far = THREE.MathUtils.lerp(scene.fog.far, targetFar, Math.min(1, dt * 1.4));
+      }
+
       const targetX = road.LANE_POSITIONS[state.laneIndex];
       const prevX = state.currentX;
 
-      const lerpAlpha = 1 - Math.exp(-16.0 * dt);
+      const laneMoveSpeed =
+        16.0 *
+        (1 + (state.tempSpeedTimer > 0 ? state.tempSpeedBonus : 0)) *
+        (state.hazardIceTimer > 0 ? 0.58 : state.hazardSlowTimer > 0 ? 0.80 : 1.0);
+      const lerpAlpha = 1 - Math.exp(-laneMoveSpeed * dt);
       state.currentX = THREE.MathUtils.lerp(state.currentX, targetX, lerpAlpha);
       if (Math.abs(targetX - state.currentX) < 0.004) state.currentX = targetX;
       state.lateralVelocity = (state.currentX - prevX) / dt;
@@ -807,15 +1078,34 @@
       road.update(state.currentX, state.laneIndex, dt, config.showParticles);
       soldier.update(dt, state.lateralVelocity, state.currentX, false);
 
-      state.fireCooldown = Math.max(0, state.fireCooldown - dt);
-      if (state.fireCooldown <= 0) {
-        const target = entities.getBestTargetInLane(state.laneIndex);
-        if (target) {
-          state.fireCooldown = 1 / state.fireRate;
-          soldier.triggerMuzzleFlash();
-          soldier.getMuzzleWorldPosition(muzzleVec);
-          const isCrit = Math.random() < config.critChance;
-          entities.spawnTracer(muzzleVec, state.weaponColor, isCrit, target.x, state.laneIndex);
+      // Magazine & Auto-Reload + Heat penalty (scaled by hazardResist!)
+      if (state.reloadTimer > 0) {
+        state.reloadTimer = Math.max(0, state.reloadTimer - dt);
+        if (state.reloadTimer <= 0) {
+          state.ammo = state.maxAmmo;
+          emitState(true);
+        }
+      } else {
+        state.fireCooldown = Math.max(0, state.fireCooldown - dt);
+        if (state.fireCooldown <= 0) {
+          const target = entities.getBestTargetInLane(state.laneIndex);
+          if (target) {
+            const heatPenalty =
+              state.envEventActive && locCond && locCond.hazardType === "heat"
+                ? 1 - 0.15 * (1 - (config.hazardResist || 0))
+                : 1.0;
+            const effRate = Math.max(1.8, state.fireRate * heatPenalty);
+            state.fireCooldown = 1 / effRate;
+            soldier.triggerMuzzleFlash();
+            soldier.getMuzzleWorldPosition(muzzleVec);
+            const isCrit = Math.random() < config.critChance;
+            entities.spawnTracer(muzzleVec, state.weaponColor, isCrit, target.x, state.laneIndex);
+            state.ammo = Math.max(0, state.ammo - 1);
+            if (state.ammo <= 0) {
+              state.reloadTimer = config.reloadSec;
+              emitState(true);
+            }
+          }
         }
       }
 
@@ -889,6 +1179,11 @@
         shieldCharges: state.shieldCharges,
         weapon: state.weaponName,
         boss: state.bossInfo,
+        ammo: state.ammo,
+        maxAmmo: state.maxAmmo,
+        reloading: state.reloadTimer > 0,
+        streak: state.streak,
+        envEvent: state.envEventActive ? state.envEventLabel : "",
         paused: state.paused,
         gameOver: state.gameOver,
         deathBy: state.deathBy,

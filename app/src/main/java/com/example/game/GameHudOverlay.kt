@@ -76,6 +76,9 @@ fun GameHudOverlay(
   onReturnToMenu: () -> Unit,
   onRetry: () -> Unit,
   onBannerDismissed: (Long) -> Unit,
+  onActivateClassAbility: () -> Unit = {},
+  onFireSecondary: () -> Unit = {},
+  onActivateTactical: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val banner = state.unlockedWeaponBanner
@@ -223,6 +226,29 @@ fun GameHudOverlay(
                   fontWeight = FontWeight.Bold,
                   maxLines = 1,
                   modifier = Modifier.testTag("weapon_progress_text"),
+                )
+              }
+
+              // Magazine / Reload status row
+              val ammoRatio = (state.ammo.toFloat() / state.maxAmmo.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth(),
+              ) {
+                Text(
+                  text = if (state.isReloading) "ПЕРЕЗАРЯДКА..." else "ПАТРОНЫ ${state.ammo}/${state.maxAmmo}",
+                  color = if (state.isReloading) Color(0xFFFCA5A5) else Color(0xFF93C5FD),
+                  fontSize = 10.sp,
+                  fontWeight = FontWeight.ExtraBold,
+                  modifier = Modifier.testTag("hud_ammo_text"),
+                )
+                LinearProgressIndicator(
+                  progress = { if (state.isReloading) 0f else ammoRatio },
+                  color = if (state.isReloading) Color(0xFFEF4444) else Color(0xFF38BDF8),
+                  trackColor = Color.White.copy(alpha = 0.12f),
+                  strokeCap = StrokeCap.Round,
+                  modifier = Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(3.dp)),
                 )
               }
             }
@@ -386,6 +412,27 @@ fun GameHudOverlay(
             }
           }
 
+          AnimatedVisibility(
+            visible = state.streak >= 5,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(180)),
+          ) {
+            Surface(
+              shape = RoundedCornerShape(14.dp),
+              color = Color(0xE6331808),
+              border = BorderStroke(1.dp, Color(0xFFF97316)),
+              modifier = Modifier.testTag("streak_pill"),
+            ) {
+              Text(
+                text = "×${state.streak}",
+                color = Color(0xFFFED7AA),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+              )
+            }
+          }
+
           Spacer(modifier = Modifier.weight(1f))
 
           Surface(
@@ -415,7 +462,137 @@ fun GameHudOverlay(
           }
         }
 
-        // Dedicated Boss HP Bar
+        // Mode / Mission Objective & Random Event Telemetry Row
+        val mission = state.activeMission
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          if (state.gameMode == "campaign" && mission != null) {
+            val curVal = when (mission.objectiveType) {
+              MissionObjectiveType.KILLS -> state.zombiesDefeated
+              MissionObjectiveType.SURVIVE_SEC -> state.runElapsedSec
+              MissionObjectiveType.DISTANCE -> state.distanceMeters
+              MissionObjectiveType.DEFEAT_ARMORED -> state.runArmoredKills
+              MissionObjectiveType.DEFEAT_KING -> state.runKingKills
+            }
+            val unitSuffix = when (mission.objectiveType) {
+              MissionObjectiveType.SURVIVE_SEC -> " с"
+              MissionObjectiveType.DISTANCE -> " м"
+              else -> ""
+            }
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = Color(0xE614202B),
+              border = BorderStroke(1.dp, Color(0xFFF5A623).copy(alpha = 0.65f)),
+              modifier = Modifier.weight(1f).testTag("hud_mission_pill"),
+            ) {
+              Text(
+                text = "${mission.title}: $curVal / ${mission.targetValue}$unitSuffix",
+                color = Color(0xFFFFF3C4),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+              )
+            }
+          } else {
+            val wave = state.zombiesDefeated / 12 + 1
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = Color(0xE6102230),
+              border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.65f)),
+              modifier = Modifier.weight(1f).testTag("hud_endless_pill"),
+            ) {
+              Text(
+                text = "ВОЛНА $wave • ${state.distanceMeters} м • Боссов: ${state.runBossesDefeatedCount}",
+                color = Color(0xFFE0F2FE),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+              )
+            }
+          }
+        }
+
+        // Active Random Event Card (with countdown)
+        AnimatedVisibility(
+          visible = state.activeEventTitle.isNotBlank(),
+          enter = fadeIn(tween(200)) + slideInVertically { -it / 2 },
+          exit = fadeOut(tween(180)) + slideOutVertically { -it / 2 },
+          modifier = Modifier.align(Alignment.CenterHorizontally),
+        ) {
+          val evAccent = if (state.activeEventIsHazard) Color(0xFFEF4444) else Color(0xFFFACC15)
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = if (state.activeEventIsHazard) Color(0xEB2D0D10) else Color(0xEB1B2010),
+            border = BorderStroke(1.dp, evAccent),
+            modifier = Modifier.fillMaxWidth().testTag("random_event_banner"),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = state.activeEventTitle.uppercase(),
+                  color = evAccent,
+                  fontSize = 11.sp,
+                  fontWeight = FontWeight.Black,
+                )
+                if (state.activeEventDesc.isNotBlank()) {
+                  Text(
+                    text = state.activeEventDesc,
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+              if (state.activeEventSecLeft > 0) {
+                Text(
+                  text = "${state.activeEventSecLeft}с",
+                  color = evAccent,
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.Black,
+                )
+              }
+            }
+          }
+        }
+
+        // Environmental Weather / Hazard Event Banner
+        AnimatedVisibility(
+          visible = state.envEventTitle.isNotBlank(),
+          enter = fadeIn(tween(200)) + slideInVertically { -it / 2 },
+          exit = fadeOut(tween(180)) + slideOutVertically { -it / 2 },
+          modifier = Modifier.align(Alignment.CenterHorizontally),
+        ) {
+          val accent = if (state.envEventIsHazard) Color(0xFFEF4444) else Color(0xFF4ADE80)
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = if (state.envEventIsHazard) Color(0xEB2D0D10) else Color(0xEB0E2B1C),
+            border = BorderStroke(1.dp, accent),
+            modifier = Modifier.testTag("env_event_banner"),
+          ) {
+            Text(
+              text = state.envEventTitle,
+              color = Color.White,
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Black,
+              letterSpacing = 0.7.sp,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+            )
+          }
+        }
+
+        // Dedicated Boss HP & Armor Bar
         AnimatedVisibility(
           visible = state.bossMaxHp > 0 && state.bossHp > 0,
           enter = fadeIn(tween(220)) + slideInVertically { -it / 2 },
@@ -441,6 +618,7 @@ fun GameHudOverlay(
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  modifier = Modifier.weight(1f),
                 ) {
                   Icon(
                     imageVector = Icons.Filled.Warning,
@@ -456,12 +634,40 @@ fun GameHudOverlay(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                   )
+                  if (state.bossStatusText.isNotBlank()) {
+                    Surface(
+                      shape = RoundedCornerShape(6.dp),
+                      color = if (state.bossArmor > 0) Color(0x3338BDF8) else Color(0x33FACC15),
+                    ) {
+                      Text(
+                        text = state.bossStatusText,
+                        color = if (state.bossArmor > 0) Color(0xFF7DD3FC) else Color(0xFFFDE047),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Black,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                      )
+                    }
+                  }
                 }
                 Text(
                   text = "${state.bossHp} / ${state.bossMaxHp}",
                   color = Color(0xFFFFB4AE),
                   fontSize = 12.sp,
                   fontWeight = FontWeight.Bold,
+                )
+              }
+              if (state.bossMaxArmor > 0 && state.bossArmor > 0) {
+                val armorProgress = (state.bossArmor.toFloat() / state.bossMaxArmor.toFloat()).coerceIn(0f, 1f)
+                LinearProgressIndicator(
+                  progress = { armorProgress },
+                  color = Color(0xFF38BDF8),
+                  trackColor = Color(0xFF0E2A3A),
+                  strokeCap = StrokeCap.Round,
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .testTag("boss_armor_bar"),
                 )
               }
               LinearProgressIndicator(
@@ -537,7 +743,7 @@ fun GameHudOverlay(
       modifier = Modifier
         .align(Alignment.BottomCenter)
         .navigationBarsPadding()
-        .padding(bottom = 28.dp, start = 24.dp, end = 24.dp),
+        .padding(bottom = 86.dp, start = 24.dp, end = 24.dp),
     ) {
       Surface(
         shape = RoundedCornerShape(24.dp),
@@ -568,6 +774,135 @@ fun GameHudOverlay(
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp),
           )
+        }
+      }
+    }
+
+    // Bottom Combat Operations Action Bar (Class Ability + Secondary + Tactical — >= 48dp buttons)
+    AnimatedVisibility(
+      visible = isPlaying && !state.isPaused && !state.isGameOver,
+      enter = fadeIn(tween(220)),
+      exit = fadeOut(tween(150)),
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .fillMaxWidth()
+        .navigationBarsPadding()
+        .padding(horizontal = 12.dp, vertical = 12.dp),
+    ) {
+      val activeClass = CombatOperationsCatalog.classById(state.progress.selectedClassId)
+      val abilityReady = state.abilityCooldownSec <= 0
+      val secDef = CombatOperationsCatalog.secondaryById(state.secondaryId)
+      val secAvailable = state.secondaryId != "none" && state.secondaryMaxAmmo > 0
+      val secReady = secAvailable && state.secondaryAmmo > 0 && state.secondaryCooldownSec <= 0
+      val tacDef = CombatOperationsCatalog.tacticalById(state.tacticalId)
+      val tacAvailable = state.tacticalId != "none" && state.tacticalMaxUses > 0
+      val tacReady = tacAvailable && state.tacticalUses > 0 && state.tacticalCooldownSec <= 0
+
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        // Class Ability Trigger
+        Button(
+          onClick = onActivateClassAbility,
+          enabled = abilityReady,
+          colors = ButtonDefaults.buttonColors(
+            containerColor = activeClass.accentColor,
+            contentColor = Color(0xFF0F172A),
+            disabledContainerColor = Color(0xD916222C),
+            disabledContentColor = Color(0xFF94A3B8),
+          ),
+          shape = RoundedCornerShape(14.dp),
+          modifier = Modifier
+            .weight(1.1f)
+            .height(52.dp)
+            .testTag("hud_ability_button"),
+        ) {
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+              text = state.abilityName,
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Black,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              text = when {
+                state.abilityActiveSec > 0 -> "АКТИВНО ${state.abilityActiveSec}с"
+                abilityReady -> "ГОТОВО"
+                else -> "КД ${state.abilityCooldownSec}с"
+              },
+              fontSize = 10.sp,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+        }
+
+        // Secondary Weapon Trigger
+        if (secAvailable) {
+          Button(
+            onClick = onFireSecondary,
+            enabled = secReady,
+            colors = ButtonDefaults.buttonColors(
+              containerColor = Color(0xFF38BDF8),
+              contentColor = Color(0xFF08141E),
+              disabledContainerColor = Color(0xD916222C),
+              disabledContentColor = Color(0xFF94A3B8),
+            ),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+              .weight(1f)
+              .height(52.dp)
+              .testTag("hud_secondary_button"),
+          ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Text(
+                text = secDef.name.substringBefore(" "),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+              )
+              Text(
+                text = if (state.secondaryCooldownSec > 0) "КД ${state.secondaryCooldownSec}с" else "${state.secondaryAmmo}/${state.secondaryMaxAmmo}",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+              )
+            }
+          }
+        }
+
+        // Tactical Device Trigger
+        if (tacAvailable) {
+          Button(
+            onClick = onActivateTactical,
+            enabled = tacReady,
+            colors = ButtonDefaults.buttonColors(
+              containerColor = tacDef.accentColor,
+              contentColor = Color(0xFF0F172A),
+              disabledContainerColor = Color(0xD916222C),
+              disabledContentColor = Color(0xFF94A3B8),
+            ),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+              .weight(1f)
+              .height(52.dp)
+              .testTag("hud_tactical_button"),
+          ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+              Text(
+                text = tacDef.name.substringBefore(" "),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                maxLines = 1,
+              )
+              Text(
+                text = if (state.tacticalCooldownSec > 0) "КД ${state.tacticalCooldownSec}с" else "${state.tacticalUses}/${state.tacticalMaxUses}",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+              )
+            }
+          }
         }
       }
     }
