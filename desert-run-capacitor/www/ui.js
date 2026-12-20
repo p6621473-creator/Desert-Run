@@ -1,14 +1,9 @@
 /**
- * Desert Run 3.0 — Standalone Offline Capacitor UI, Persistence & AndroidBridge Adapter
- * Preserves 100% of existing mechanics + adds:
- *  - Safe schema v3 migration on storage key "desert_run_progress_v1"
- *  - Research Points (ОИ) currency
- *  - HOI4-style connected SVG Technology Tree (5 branches, forks, levels, detail panel)
- *  - Weapon Modification System (5 slots, 15 modules, Before->After diff, live 3D attachments)
- *  - Boss Codex (Король заражённых & Бронированный) with personal kill counters
- *  - Location Environmental Conditions cards & live weather warning banner
- *  - Achievements (6 categories, progress bars, unlock toasts, cosmetic soldier skins)
- *  - Enhanced Combat HUD (Ammo/Reload bar, Kill Streak, Boss Phase & blue Armor bar)
+ * Desert Run 4.0 — Combat Operations UI, Persistence, Bridge & Multi-Platform Runtime
+ * Works seamlessly in:
+ *  1. Standard mobile & desktop browsers (100% standalone)
+ *  2. Telegram Mini App (auto-detected Telegram.WebApp SDK integration)
+ *  3. Capacitor 6 Android APK (100% offline-ready, hardware BackButton support)
  */
 (function () {
   const STORAGE_KEY = "desert_run_progress_v1";
@@ -57,17 +52,191 @@
     [25, "Extinction", 100000, 3450, "#fef08a"],
   ];
 
+  // 4.0 Campaign Chapters & 15 Missions (matches CampaignCatalog.kt)
+  const OBJECTIVE_LABELS = {
+    KILLS: "Уничтожить зомби",
+    SURVIVE_SEC: "Выжить (сек)",
+    DISTANCE: "Дистанция (м)",
+    DEFEAT_ARMORED: "Победить бронированных",
+    DEFEAT_KING: "Победить Короля босса",
+  };
+
+  const CAMPAIGN_CHAPTERS = [
+    {
+      id: "ch_1",
+      title: "Глава 1: Начало Пустоши",
+      subtitle: "Первые столкновения с заражёнными в песках",
+      locationId: "desert",
+      accent: "#f5a623",
+      missions: [
+        { id: "m_1_1", chapterId: "ch_1", title: "Первые шаги", desc: "Уничтожьте 15 зомби на полосах", locationId: "desert", objectiveType: "KILLS", targetValue: 15, rewardCoins: 50, rewardRp: 1 },
+        { id: "m_1_2", chapterId: "ch_1", title: "Оборона заставы", desc: "Выживите в течение 45 секунд", locationId: "desert", objectiveType: "SURVIVE_SEC", targetValue: 45, rewardCoins: 70, rewardRp: 1 },
+        { id: "m_1_3", chapterId: "ch_1", title: "Прорыв к шоссе", desc: "Пройдите 120 метров дистанции", locationId: "desert", objectiveType: "DISTANCE", targetValue: 120, rewardCoins: 90, rewardRp: 2 },
+        { id: "m_1_4", chapterId: "ch_1", title: "Первый элитный", desc: "Победите 1 Бронированного зомби", locationId: "desert", objectiveType: "DEFEAT_ARMORED", targetValue: 1, rewardCoins: 120, rewardRp: 3 },
+      ],
+    },
+    {
+      id: "ch_2",
+      title: "Глава 2: Город Призраков",
+      subtitle: "Заброшенные улицы, завалы и опасные мутанты",
+      locationId: "abandoned_city",
+      accent: "#38bdf8",
+      missions: [
+        { id: "m_2_1", chapterId: "ch_2", title: "Уличные бои", desc: "Уничтожьте 30 зомби в городе", locationId: "abandoned_city", objectiveType: "KILLS", targetValue: 30, rewardCoins: 150, rewardRp: 3 },
+        { id: "m_2_2", chapterId: "ch_2", title: "Токсичный туман", desc: "Выживите 60 секунд в пыли завалов", locationId: "abandoned_city", objectiveType: "SURVIVE_SEC", targetValue: 60, rewardCoins: 190, rewardRp: 4 },
+        { id: "m_2_3", chapterId: "ch_2", title: "Бронированный патруль", desc: "Победите 2 Бронированных зомби", locationId: "abandoned_city", objectiveType: "DEFEAT_ARMORED", targetValue: 2, rewardCoins: 240, rewardRp: 5 },
+        { id: "m_2_4", chapterId: "ch_2", title: "Король Заброшенного", desc: "Одолейте Короля заражённых", locationId: "abandoned_city", objectiveType: "DEFEAT_KING", targetValue: 1, rewardCoins: 350, rewardRp: 6 },
+      ],
+    },
+    {
+      id: "ch_3",
+      title: "Глава 3: Военный Периметр",
+      subtitle: "Ангары, блокпосты и армейское снабжение",
+      locationId: "military_base",
+      accent: "#84cc16",
+      missions: [
+        { id: "m_3_1", chapterId: "ch_3", title: "Оружейный склад", desc: "Уничтожьте 45 зомби на базе", locationId: "military_base", objectiveType: "KILLS", targetValue: 45, rewardCoins: 300, rewardRp: 5 },
+        { id: "m_3_2", chapterId: "ch_3", title: "Штурм блокпоста", desc: "Выживите 75 секунд под сильным натиском", locationId: "military_base", objectiveType: "SURVIVE_SEC", targetValue: 75, rewardCoins: 380, rewardRp: 6 },
+        { id: "m_3_3", chapterId: "ch_3", title: "Рейд на периметр", desc: "Пройдите 250 метров дистанции", locationId: "military_base", objectiveType: "DISTANCE", targetValue: 250, rewardCoins: 460, rewardRp: 7 },
+        { id: "m_3_4", chapterId: "ch_3", title: "Ярость Короля", desc: "Победите Короля заражённых (Фаза 3)", locationId: "military_base", objectiveType: "DEFEAT_KING", targetValue: 1, rewardCoins: 600, rewardRp: 9 },
+      ],
+    },
+    {
+      id: "ch_4",
+      title: "Глава 4: Финал Апокалипсиса",
+      subtitle: "Промышленная зона и решающая битва за выживание",
+      locationId: "industrial_zone",
+      accent: "#ef4444",
+      missions: [
+        { id: "m_4_1", chapterId: "ch_4", title: "Последний рубеж", desc: "Уничтожьте 60 зомби в промзоне", locationId: "industrial_zone", objectiveType: "KILLS", targetValue: 60, rewardCoins: 700, rewardRp: 10 },
+        { id: "m_4_2", chapterId: "ch_4", title: "Орда мутантов", desc: "Выживите 90 секунд в токсичном выбросе", locationId: "industrial_zone", objectiveType: "SURVIVE_SEC", targetValue: 90, rewardCoins: 850, rewardRp: 12 },
+        { id: "m_4_3", chapterId: "ch_4", title: "Судный День", desc: "Победите Короля и элитную орду боссов", locationId: "industrial_zone", objectiveType: "DEFEAT_KING", targetValue: 2, rewardCoins: 1200, rewardRp: 15 },
+      ],
+    },
+  ];
+  const ALL_MISSIONS = CAMPAIGN_CHAPTERS.flatMap((c) => c.missions);
+
+  // 4.0 Class & Gear Metadata (matches CombatOperationsCatalog.kt)
+  const CLASS_META = {
+    assault: {
+      specialization: "Нанесение урона",
+      description: "Агрессивный боец переднего края. Наносит повышенный урон и чаще совершает критические попадания.",
+      pros: ["+25% базовый урон", "+15% шанс крита", "Боевой раж (+50% урон и +25% темп на 6с)"],
+      cons: ["Ослабленная защита (без бонуса брони)"],
+      abilityDesc: "+50% к урону и +25% к темпу стрельбы на 6+ сек",
+      accent: "#f5a623",
+      unlockCost: 0,
+    },
+    medic: {
+      specialization: "Выживание",
+      description: "Полевой врач. Эффективно исцеляет раны, регенерирует HP и поддерживает боеспособность.",
+      pros: ["+2 макс. HP", "Авто-лечение каждые 20с", "Стимулятор (+2 HP и +1 щит)"],
+      cons: ["Сниженный базовый урон (-12%)"],
+      abilityDesc: "Мгновенно восстанавливает 2 HP и +1 щит (+3 HP с 4 ур.)",
+      accent: "#4ade80",
+      unlockCost: 500,
+    },
+    engineer: {
+      specialization: "Технологии и защита",
+      description: "Мастер укреплений и тактических систем. Усиливает щиты, турели и защитные устройства.",
+      pros: ["+1 стартовый и +1 макс. щит", "+15% прочность щитов", "Защитный купол + ЭМИ"],
+      cons: ["Немного ниже скорость смены полос (-8%)"],
+      abilityDesc: "+2 щита, неуязвимость 4с и ЭМИ-оглушение врагов",
+      accent: "#38bdf8",
+      unlockCost: 800,
+    },
+    scout: {
+      specialization: "Скорость и сбор",
+      description: "Сверхбыстрый боец разведки. Мгновенно меняет полосы и притягивает ресурсы издалека.",
+      pros: ["+18% скорость манёвра", "+35% радиус магнита", "+10% крит • Форсаж"],
+      cons: ["Сниженный базовый урон (-8%)"],
+      abilityDesc: "Мгновенная перезарядка, +45% темп огня и +18% крита на 5.5с",
+      accent: "#a78bfa",
+      unlockCost: 1000,
+    },
+    heavy: {
+      specialization: "Броня и стойкость",
+      description: "Ходячая крепость. Обладает мощной бронёй и снижает входящий урон.",
+      pros: ["+3 макс. HP", "+15% снижение урона", "Титан (неуязвимость + отброс)"],
+      cons: ["Медленное перемещение (-15% скорости)"],
+      abilityDesc: "Неуязвимость, +35% урона и отбрасывание зомби на 4+ сек",
+      accent: "#ef4444",
+      unlockCost: 1500,
+    },
+  };
+
+  const SECONDARY_META = {
+    none:        { desc: "Дополнительное оружие не экипировано", unlockCoins: 0 },
+    pistol_m9:   { desc: "Точная очередь по полосе", unlockCoins: 0 },
+    sawed_off:   { desc: "Мощный залп дробью по всем 3 полосам вблизи", unlockCoins: 400 },
+    micro_uzi:   { desc: "Скоростной шквал выстрелов по цели", unlockCoins: 850 },
+    revolver_44: { desc: "Бронебойный выстрел сквозь щиты с критом", unlockCoins: 1400 },
+  };
+
+  const TACTICAL_META = {
+    none:         { desc: "Тактическое устройство не выбрано", unlockCoins: 0, accent: "#64748b" },
+    frag_grenade: { desc: "Мощный взрыв по площади перед бойцом", unlockCoins: 0, accent: "#ef4444" },
+    emp_pulse:    { desc: "Оглушает всех врагов на 4.5с и снимает опасности", unlockCoins: 600, accent: "#38bdf8" },
+    freeze_mine:  { desc: "Замораживает всю орду на 5.5с", unlockCoins: 950, accent: "#a78bfa" },
+  };
+
   function defaultProgress() {
     if (T && typeof T.defaultProgress === "function") return T.defaultProgress();
     return {
-      schemaVersion: 3, coins: 120, researchPoints: 3, damageLevel: 0, fireRateLevel: 0,
-      healthLevel: 0, shieldLevel: 0, magnetLevel: 0, critLevel: 0, totalKills: 0,
-      bossKills: 0, kingKills: 0, armoredKills: 0, bestKillsInRun: 0, bestCoinsInRun: 0,
-      bestWeaponProgress: 0, totalRuns: 0, unlockedWeaponIds: [1], unlockedLocationIds: ["desert"],
-      selectedLocationId: "desert", lastRankId: 0, soundEnabled: true, vibrationEnabled: true,
-      showParticles: true, showDamagePopups: true, graphicsQuality: "high",
-      techLevels: {}, forkChoices: {}, unlockedModIds: [], equippedModsByWeapon: {},
-      claimedAchievements: [], unlockedSkins: ["default"], selectedSkinId: "default",
+      schemaVersion: 4,
+      coins: 120,
+      researchPoints: 3,
+      damageLevel: 0,
+      fireRateLevel: 0,
+      healthLevel: 0,
+      shieldLevel: 0,
+      magnetLevel: 0,
+      critLevel: 0,
+      totalKills: 0,
+      bossKills: 0,
+      kingKills: 0,
+      armoredKills: 0,
+      bestKillsInRun: 0,
+      bestCoinsInRun: 0,
+      bestWeaponProgress: 0,
+      totalRuns: 0,
+      unlockedWeaponIds: [1],
+      unlockedLocationIds: ["desert"],
+      selectedLocationId: "desert",
+      lastRankId: 0,
+      soundEnabled: true,
+      vibrationEnabled: true,
+      showParticles: true,
+      showDamagePopups: true,
+      graphicsQuality: "high",
+      techLevels: {},
+      forkChoices: {},
+      unlockedModIds: [],
+      equippedModsByWeapon: {},
+      claimedAchievements: [],
+      unlockedSkins: ["default"],
+      selectedSkinId: "default",
+      completedCampaignMissions: [],
+      activeCampaignMissionId: "m_1_1",
+      endlessBestWave: 0,
+      endlessBestDurationSec: 0,
+      endlessBestKills: 0,
+      endlessBestBosses: 0,
+      unlockedClassIds: ["assault"],
+      selectedClassId: "assault",
+      classLevels: { assault: 1 },
+      classLevel: 1,
+      unlockedSecondaryIds: ["none", "pistol_m9"],
+      selectedSecondaryId: "none",
+      unlockedTacticalIds: ["none", "frag_grenade"],
+      selectedTacticalId: "none",
+      unlockedArmorIds: ["none", "light_vest"],
+      selectedArmorId: "light_vest",
+      unlockedSpecialIds: ["none"],
+      selectedSpecialId: "none",
+      totalEventsCompleted: 0,
+      eventRewardsEarned: 0,
+      gearUsesCount: 0,
     };
   }
 
@@ -104,6 +273,14 @@
     return `${Math.round((Number(v) || 0) * 100)}%`;
   }
 
+  function formatDuration(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    if (s < 60) return `${s}с`;
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${m}м ${rem}с`;
+  }
+
   function costForUpgrade(u, lvl) {
     if (lvl >= u.max) return 0;
     return Math.max(u.baseCost, Math.round((u.baseCost * Math.pow(u.growth, lvl)) / 5) * 5);
@@ -123,8 +300,24 @@
     return LOCATIONS.find((l) => l.id === id) || LOCATIONS[0];
   }
 
+  function missionById(id) {
+    return ALL_MISSIONS.find((m) => m.id === id) || null;
+  }
+
+  function nextMissionAfter(id) {
+    const idx = ALL_MISSIONS.findIndex((m) => m.id === id);
+    return idx >= 0 && idx < ALL_MISSIONS.length - 1 ? ALL_MISSIONS[idx + 1] : null;
+  }
+
+  function isMissionUnlocked(idx) {
+    if (idx === 0) return true;
+    const prev = ALL_MISSIONS[idx - 1];
+    return !!(prev && progress.completedCampaignMissions.includes(prev.id));
+  }
+
   let progress = loadProgress();
   let currentScreen = "main";
+  let navHistory = [];
   let isPaused = false;
   let isGameOver = false;
   let hasSwiped = false;
@@ -132,13 +325,73 @@
   let weaponToastTimer = null;
   let rankToastTimer = null;
   let achToastTimer = null;
+
+  // 4.0 Run state
+  let runMode = "endless"; // "campaign" | "endless"
+  let activeMission = null;
+  let runLocationId = progress.selectedLocationId;
+  let runStartMs = 0;
+  let runElapsedSec = 0;
+  let distanceMeters = 0;
+  let runArmoredKills = 0;
+  let runKingKills = 0;
+  let runBossesDefeatedCount = 0;
+  let campaignCompletedThisRun = false;
   let lastRun = { weapon: "Ranger-9", progress: 0, damage: 29, kills: 0, coins: 0 };
 
-  // UI view state for 3.0 tactical screens
+  // UI view state
   let selectedTechId = "fp_base";
   let selectedModWeaponId = 1;
   let selectedModSlot = "scope";
   let selectedAchCat = "all";
+  let selectedGearTab = "secondary";
+
+  // Platform detection (Standard Browser vs Telegram Mini App vs Capacitor Android)
+  function getTgWebApp() {
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (!tg) return null;
+    const active = (typeof tg.initData === "string" && tg.initData.length > 0) || (tg.platform && tg.platform !== "unknown");
+    return active ? tg : null;
+  }
+
+  function syncViewportMetrics() {
+    const tg = getTgWebApp();
+    const rootStyle = document.documentElement.style;
+    const vv = window.visualViewport;
+    const fallbackH = (vv && vv.height) || window.innerHeight || 640;
+    const tgH = tg && Number(tg.viewportStableHeight || tg.viewportHeight);
+    const heightPx = tgH && tgH > 120 ? tgH : fallbackH;
+    rootStyle.setProperty("--app-height", `${Math.round(heightPx)}px`);
+
+    if (tg) {
+      const sa = tg.safeAreaInset || {};
+      const csa = tg.contentSafeAreaInset || {};
+      const topPad = Math.max(Number(sa.top) || 0, Number(csa.top) || 0);
+      const botPad = Math.max(Number(sa.bottom) || 0, Number(csa.bottom) || 0);
+      if (topPad > 0) rootStyle.setProperty("--tg-safe-top", `${topPad}px`);
+      if (botPad > 0) rootStyle.setProperty("--tg-safe-bottom", `${botPad}px`);
+    }
+  }
+
+  function syncPlatformChrome() {
+    const tg = getTgWebApp();
+    if (!tg) return;
+    try {
+      const confirmResetOpen = $("confirm-reset-overlay") && !$("confirm-reset-overlay").classList.contains("hidden");
+      if (tg.BackButton) {
+        if (currentScreen !== "main" || confirmResetOpen) {
+          tg.BackButton.show();
+        } else {
+          tg.BackButton.hide();
+        }
+      }
+      if (currentScreen === "playing" && !isGameOver) {
+        if (typeof tg.enableClosingConfirmation === "function") tg.enableClosingConfirmation();
+      } else {
+        if (typeof tg.disableClosingConfirmation === "function") tg.disableClosingConfirmation();
+      }
+    } catch (_) {}
+  }
 
   // Offline Web Audio synthesizer for crisp SFX
   let audioCtx = null;
@@ -163,6 +416,10 @@
   function vibrate(ms) {
     if (!progress.vibrationEnabled) return;
     try {
+      const tg = getTgWebApp();
+      if (tg && tg.HapticFeedback && typeof tg.HapticFeedback.impactOccurred === "function") {
+        tg.HapticFeedback.impactOccurred(Array.isArray(ms) || ms >= 40 ? "medium" : "light");
+      }
       if (navigator.vibrate) navigator.vibrate(ms);
     } catch (_) {}
   }
@@ -174,9 +431,26 @@
     if (el) el.classList.toggle("hidden", !visible);
   }
 
-  function syncEngineConfig() {
+  function syncEngineConfig(forceLocation) {
     if (window.GameAPI && typeof window.GameAPI.applyConfig === "function") {
-      window.GameAPI.applyConfig(JSON.stringify(progress));
+      const activeClsId = progress.selectedClassId || "assault";
+      const clsLvl = (progress.classLevels && progress.classLevels[activeClsId]) || progress.classLevel || 1;
+      const payload = Object.assign({}, progress, {
+        classLevel: clsLvl,
+        locationId: forceLocation ? runLocationId : progress.selectedLocationId,
+        forceLocation: !!forceLocation,
+        gameMode: runMode,
+        activeMission: activeMission
+          ? {
+              id: activeMission.id,
+              title: activeMission.title,
+              objectiveType: activeMission.objectiveType,
+              targetValue: activeMission.targetValue,
+              locationId: activeMission.locationId,
+            }
+          : null,
+      });
+      window.GameAPI.applyConfig(JSON.stringify(payload));
     }
   }
 
@@ -235,19 +509,50 @@
   function updateMainMenuHeader() {
     const rank = rankForKills(progress.totalKills);
     const loc = locationById(progress.selectedLocationId);
-    $("menu-rank-text").textContent = rank.title;
-    $("menu-coins-text").textContent = fmt(progress.coins);
-    $("submenu-coins-text").textContent = fmt(progress.coins);
+    const clsId = progress.selectedClassId || "assault";
+    const cls = T && T.CHARACTER_CLASSES ? (T.CHARACTER_CLASSES[clsId] || T.CHARACTER_CLASSES.assault) : null;
+    const clsLvl = (progress.classLevels && progress.classLevels[clsId]) || 1;
+    const clsMeta = CLASS_META[clsId] || CLASS_META.assault;
+
+    if ($("menu-rank-text")) $("menu-rank-text").textContent = rank.title;
+    if ($("menu-coins-text")) $("menu-coins-text").textContent = fmt(progress.coins);
+    if ($("submenu-coins-text")) $("submenu-coins-text").textContent = fmt(progress.coins);
     if ($("menu-rp-text")) $("menu-rp-text").textContent = fmt(progress.researchPoints);
     if ($("submenu-rp-text")) $("submenu-rp-text").textContent = fmt(progress.researchPoints);
+
     const badge = $("menu-location-badge");
-    badge.textContent = loc.title.toUpperCase();
-    badge.style.color = loc.accent;
-    badge.style.borderColor = loc.accent;
-    badge.style.background = loc.accent + "33";
+    if (badge) {
+      badge.textContent = loc.title.toUpperCase();
+      badge.style.color = loc.accent;
+      badge.style.borderColor = loc.accent;
+      badge.style.background = loc.accent + "33";
+    }
+
+    const clsBadge = $("menu-class-badge");
+    if (clsBadge && cls) {
+      clsBadge.textContent = `${cls.title.toUpperCase()} • УР.${clsLvl}`;
+      clsBadge.style.color = clsMeta.accent;
+      clsBadge.style.borderColor = clsMeta.accent;
+      clsBadge.style.background = clsMeta.accent + "28";
+    }
+
+    const campBadge = $("menu-campaign-badge");
+    if (campBadge) {
+      campBadge.textContent = `${progress.completedCampaignMissions.length}/${ALL_MISSIONS.length}`;
+    }
+    const endBadge = $("menu-endless-badge");
+    if (endBadge) {
+      endBadge.textContent = `Волна ${progress.endlessBestWave || 0}`;
+    }
   }
 
-  function openScreen(screen) {
+  function openScreen(screen, pushHistory) {
+    if (pushHistory && currentScreen !== screen && currentScreen !== "playing" && screen !== "playing") {
+      if (currentScreen !== "main") navHistory.push(currentScreen);
+      else navHistory = [];
+    } else if (screen === "main") {
+      navHistory = [];
+    }
     currentScreen = screen;
     updateMainMenuHeader();
     show("menu-main", screen === "main");
@@ -257,12 +562,453 @@
     if (screen !== "playing") {
       show("pause-overlay", false);
       show("gameover-overlay", false);
+      show("campaign-results-overlay", false);
+      show("endless-results-overlay", false);
       show("hud-env-banner", false);
+      show("hud-event-card", false);
     }
     if (isSub) renderSubmenu(screen);
+    syncPlatformChrome();
   }
 
-  // Exact HOI4 node coordinates (no overlap on the Defense fork!)
+  function navigateBack() {
+    if (navHistory.length > 0) {
+      const prev = navHistory.pop();
+      openScreen(prev, false);
+    } else {
+      openScreen("main", false);
+    }
+  }
+
+  function renderLoadoutPrepStrip() {
+    const clsId = progress.selectedClassId || "assault";
+    const cls = T && T.CHARACTER_CLASSES ? (T.CHARACTER_CLASSES[clsId] || T.CHARACTER_CLASSES.assault) : { title: "Штурмовик" };
+    const clsLvl = (progress.classLevels && progress.classLevels[clsId]) || 1;
+    const sec = T && T.SECONDARY_WEAPONS ? (T.SECONDARY_WEAPONS[progress.selectedSecondaryId] || T.SECONDARY_WEAPONS.none) : { name: "Нет" };
+    const tac = T && T.TACTICAL_DEVICES ? (T.TACTICAL_DEVICES[progress.selectedTacticalId] || T.TACTICAL_DEVICES.none) : { name: "Нет" };
+    const arm = T && T.ARMORS ? (T.ARMORS[progress.selectedArmorId] || T.ARMORS.none) : { name: "Нет" };
+    const spc = T && T.SPECIAL_ITEMS ? (T.SPECIAL_ITEMS[progress.selectedSpecialId] || T.SPECIAL_ITEMS.none) : { name: "Нет" };
+    const syn = T && typeof T.activeSynergyFor === "function" ? T.activeSynergyFor(progress) : null;
+
+    return `
+      <div class="prep-strip">
+        <div class="card-row">
+          <div class="card-sub" style="color:#7dd3fc;font-weight:900">БОЕВАЯ ЭКИПИРОВКА</div>
+          <span class="card-badge" style="color:#fde68a">${cls.title} Ур.${clsLvl}</span>
+        </div>
+        <div class="class-stat-row">
+          <span class="class-stat-chip">🔫 ${sec.name}</span>
+          <span class="class-stat-chip">💣 ${tac.name}</span>
+          <span class="class-stat-chip">🦺 ${arm.name}</span>
+          <span class="class-stat-chip">⚡ ${spc.name}</span>
+        </div>
+        ${syn ? `<div class="synergy-box"><strong>Синергия «${syn.title}»:</strong> ${syn.description}</div>` : ""}
+        <div class="prep-actions">
+          <button class="prep-link-btn" data-subnav="classes">🪖 Сменить класс</button>
+          <button class="prep-link-btn" data-subnav="gear">🎒 Снаряжение</button>
+        </div>
+      </div>`;
+  }
+
+  function wireSubnavButtons(container) {
+    container.querySelectorAll("[data-subnav]").forEach((btn) => {
+      btn.addEventListener("click", () => openScreen(btn.dataset.subnav, true));
+    });
+  }
+
+  function renderCampaignScreen(content) {
+    const completedCount = progress.completedCampaignMissions.length;
+    const totalCount = ALL_MISSIONS.length;
+    let html = `
+      ${renderLoadoutPrepStrip()}
+      <div class="card" style="border-color:rgba(245,166,35,0.45)">
+        <div class="card-row">
+          <div class="card-title">Прогресс кампании</div>
+          <div class="card-badge" style="color:#f5a623">${completedCount} / ${totalCount}</div>
+        </div>
+        <div class="bar-track"><div class="bar-fill amber-fill" style="width:${Math.round((completedCount / Math.max(1, totalCount)) * 100)}%"></div></div>
+      </div>`;
+
+    let globalIdx = 0;
+    for (const ch of CAMPAIGN_CHAPTERS) {
+      const chDone = ch.missions.filter((m) => progress.completedCampaignMissions.includes(m.id)).length;
+      html += `
+        <div class="chapter-header" style="border-left-color:${ch.accent}">
+          <div class="card-row">
+            <div class="card-title" style="color:${ch.accent}">${ch.title}</div>
+            <span class="card-badge">${chDone}/${ch.missions.length}</span>
+          </div>
+          <div class="card-sub">${ch.subtitle}</div>
+        </div>`;
+
+      for (const m of ch.missions) {
+        const idx = globalIdx++;
+        const unlocked = isMissionUnlocked(idx);
+        const done = progress.completedCampaignMissions.includes(m.id);
+        const loc = locationById(m.locationId);
+        const objLabel = OBJECTIVE_LABELS[m.objectiveType] || m.objectiveType;
+        html += `
+          <div class="card" style="border-color:${done ? "#4ade8099" : unlocked ? ch.accent + "88" : "rgba(255,255,255,0.08)"};opacity:${unlocked ? "1" : "0.62"}">
+            <div class="card-row">
+              <div>
+                <div class="card-title">${done ? "✓ " : unlocked ? "" : "🔒 "}${m.title}</div>
+                <div class="card-sub">${m.desc}</div>
+              </div>
+              <span class="card-badge" style="color:${done ? "#4ade80" : loc.accent}">${done ? "ПРОЙДЕНО" : loc.badge}</span>
+            </div>
+            <div class="class-stat-row">
+              <span class="class-stat-chip">🎯 ${objLabel}: ${fmt(m.targetValue)}</span>
+              <span class="class-stat-chip" style="color:#fef08a">+${m.rewardCoins}●</span>
+              <span class="class-stat-chip" style="color:#ddd6fe">+${m.rewardRp}◆</span>
+            </div>
+            <div style="display:flex;justify-content:flex-end">
+              <button class="btn-action" data-launch-mission="${m.id}" style="background:${unlocked ? ch.accent : "#334155"}" ${unlocked ? "" : "disabled"}>
+                ${done ? "ПЕРЕИГРАТЬ" : unlocked ? "НАЧАТЬ МИССИЮ" : "ЗАКРЫТО"}
+              </button>
+            </div>
+          </div>`;
+      }
+    }
+
+    content.innerHTML = html;
+    wireSubnavButtons(content);
+    content.querySelectorAll("[data-launch-mission]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const m = missionById(btn.dataset.launchMission);
+        if (m) startCampaignMission(m);
+      });
+    });
+  }
+
+  function renderEndlessScreen(content) {
+    const selLoc = locationById(progress.selectedLocationId);
+    const unlockedLocs = LOCATIONS.filter((l) => progress.unlockedLocationIds.includes(l.id));
+    const locChips = unlockedLocs.map((l) =>
+      `<button class="filter-chip ${l.id === progress.selectedLocationId ? "active" : ""}" data-endless-loc="${l.id}" style="border-color:${l.accent}88">${l.title}</button>`
+    ).join("");
+
+    content.innerHTML = `
+      <div class="card" style="border-color:rgba(248,113,113,0.65);background:linear-gradient(155deg,#2a161b 0%,#16212c 100%)">
+        <div class="card-row">
+          <div class="card-title" style="font-size:18px;color:#fecaca">БЕСКОНЕЧНЫЙ НАТИСК</div>
+          <span class="card-badge" style="color:#facc15">Волна ${progress.endlessBestWave || 0}</span>
+        </div>
+        <div class="card-sub" style="color:#e2e8f0">Волны врагов постоянно усиливаются. Каждые 12 убийств повышают волну. Выживайте как можно дольше ради монет и ОИ!</div>
+        <div class="stat-grid">
+          <div class="stat-line"><span>Лучшая волна</span><strong style="color:#facc15">${progress.endlessBestWave || 0}</strong></div>
+          <div class="stat-line"><span>Лучшее время</span><strong>${formatDuration(progress.endlessBestDurationSec)}</strong></div>
+          <div class="stat-line"><span>Рекорд убийств</span><strong>${fmt(progress.endlessBestKills)}</strong></div>
+          <div class="stat-line"><span>Боссов за один натиск</span><strong>${fmt(progress.endlessBestBosses)}</strong></div>
+        </div>
+      </div>
+      <div class="card" style="border-color:${selLoc.accent}88">
+        <div class="card-row">
+          <div class="card-title">Локация боя: ${selLoc.title}</div>
+          <span class="card-badge" style="color:${selLoc.accent}">${selLoc.badge}</span>
+        </div>
+        <div class="card-sub">${selLoc.sub}</div>
+        <div class="chip-strip">${locChips}</div>
+      </div>
+      ${renderLoadoutPrepStrip()}
+      <button id="btn-launch-endless" class="btn-play">▶ В БЕСКОНЕЧНЫЙ БОЙ</button>`;
+
+    wireSubnavButtons(content);
+    content.querySelectorAll("[data-endless-loc]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.endlessLoc;
+        if (!progress.unlockedLocationIds.includes(id)) return;
+        progress.selectedLocationId = id;
+        saveProgress();
+        if (window.GameAPI && window.GameAPI.setLocation) window.GameAPI.setLocation(id);
+        updateMainMenuHeader();
+        beep(520, 0.08, "sine", 0.05);
+        renderEndlessScreen(content);
+      });
+    });
+    $("btn-launch-endless").addEventListener("click", startEndlessRun);
+  }
+
+  function renderClassesScreen(content) {
+    if (!T || !T.CHARACTER_CLASSES) return;
+    const classes = Object.values(T.CHARACTER_CLASSES);
+    content.innerHTML = classes.map((cls) => {
+      const meta = CLASS_META[cls.id] || CLASS_META.assault;
+      const unlocked = progress.unlockedClassIds.includes(cls.id);
+      const selected = progress.selectedClassId === cls.id;
+      const lvl = (progress.classLevels && progress.classLevels[cls.id]) || 1;
+      const maxLvl = 5;
+      const isMax = lvl >= maxLvl;
+      const upgCost = isMax ? 0 : 280 * lvl;
+      const effDmg = Math.round((cls.damageMod + (lvl - 1) * 0.05) * 100);
+      const effCd = Math.max(10, cls.abilityCd - (lvl - 1) * 2);
+      const effHp = cls.maxHpBonus + (lvl >= 4 ? 1 : 0);
+      const canBuy = !unlocked && progress.coins >= meta.unlockCost;
+      const canUpg = unlocked && !isMax && progress.coins >= upgCost;
+
+      return `
+        <div class="card" style="border:${selected ? "2px" : "1px"} solid ${selected ? meta.accent : unlocked ? meta.accent + "66" : "rgba(255,255,255,0.12)"}">
+          <div class="card-row">
+            <div>
+              <div class="card-title" style="font-size:17px">${cls.title} ${selected ? "✓" : ""}</div>
+              <div class="card-sub" style="color:${meta.accent};font-weight:800">${meta.specialization}</div>
+            </div>
+            <span class="card-badge" style="color:${selected ? "#4ade80" : unlocked ? "#fde68a" : "#94a3b8"}">
+              ${unlocked ? `УР. ${lvl}/${maxLvl}` : `🔒 ${fmt(meta.unlockCost)}●`}
+            </span>
+          </div>
+          <div class="card-sub">${meta.description}</div>
+          <div class="class-stat-row">
+            <span class="class-stat-chip">💥 Урон: ${effDmg}%</span>
+            <span class="class-stat-chip">❤ +${effHp} HP</span>
+            <span class="class-stat-chip">👟 ${Math.round(cls.speedMod * 100)}%</span>
+            <span class="class-stat-chip">⏱ КД ${effCd}с</span>
+          </div>
+          <div class="pros-cons-list">
+            ${meta.pros.map((p) => `<div class="pro-line">+ ${p}</div>`).join("")}
+            ${meta.cons.map((c) => `<div class="con-line">− ${c}</div>`).join("")}
+          </div>
+          <div class="ability-box">
+            <strong>Способность «${cls.abilityName}»:</strong> ${meta.abilityDesc}
+          </div>
+          <div class="card-row" style="justify-content:flex-end;gap:8px">
+            ${unlocked ? `
+              <button class="btn-action" data-cls-upg="${cls.id}" style="background:${canUpg ? "#38bdf8" : "#28343f"}" ${canUpg ? "" : "disabled"}>
+                ${isMax ? "МАКС УР." : `УЛУЧШИТЬ • ${fmt(upgCost)}●`}
+              </button>
+              <button class="btn-action" data-cls-sel="${cls.id}" style="background:${selected ? "#4ade80" : meta.accent}" ${selected ? "disabled" : ""}>
+                ${selected ? "ВЫБРАН" : "ВЫБРАТЬ"}
+              </button>
+            ` : `
+              <button class="btn-action" data-cls-unlock="${cls.id}" style="background:${meta.accent}" ${canBuy ? "" : "disabled"}>
+                ОТКРЫТЬ • ${fmt(meta.unlockCost)}●
+              </button>
+            `}
+          </div>
+        </div>`;
+    }).join("");
+
+    content.querySelectorAll("[data-cls-sel]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.clsSel;
+        if (!progress.unlockedClassIds.includes(id)) return;
+        progress.selectedClassId = id;
+        progress.classLevel = (progress.classLevels && progress.classLevels[id]) || 1;
+        saveProgress();
+        syncEngineConfig(false);
+        updateMainMenuHeader();
+        beep(640, 0.08, "triangle", 0.05);
+        renderClassesScreen(content);
+      });
+    });
+
+    content.querySelectorAll("[data-cls-unlock]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.clsUnlock;
+        const meta = CLASS_META[id];
+        if (!meta || progress.unlockedClassIds.includes(id) || progress.coins < meta.unlockCost) return;
+        progress.coins -= meta.unlockCost;
+        progress.unlockedClassIds.push(id);
+        progress.classLevels[id] = 1;
+        progress.selectedClassId = id;
+        progress.classLevel = 1;
+        saveProgress();
+        syncEngineConfig(false);
+        updateMainMenuHeader();
+        beep(840, 0.12, "triangle", 0.07);
+        vibrate(35);
+        renderClassesScreen(content);
+      });
+    });
+
+    content.querySelectorAll("[data-cls-upg]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.clsUpg;
+        if (!progress.unlockedClassIds.includes(id)) return;
+        const curLvl = (progress.classLevels && progress.classLevels[id]) || 1;
+        const cost = 280 * curLvl;
+        if (curLvl >= 5 || progress.coins < cost) return;
+        progress.coins -= cost;
+        progress.classLevels[id] = curLvl + 1;
+        if (progress.selectedClassId === id) progress.classLevel = curLvl + 1;
+        saveProgress();
+        syncEngineConfig(false);
+        updateMainMenuHeader();
+        beep(780, 0.12, "triangle", 0.07);
+        vibrate(30);
+        renderClassesScreen(content);
+      });
+    });
+  }
+
+  function renderGearScreen(content) {
+    if (!T) return;
+    const stats = T.computePlayerStats(progress, 1);
+    const syn = T.activeSynergyFor(progress);
+    const cls = T.CHARACTER_CLASSES[progress.selectedClassId || "assault"] || T.CHARACTER_CLASSES.assault;
+    const sec = T.SECONDARY_WEAPONS[progress.selectedSecondaryId || "none"] || T.SECONDARY_WEAPONS.none;
+    const tac = T.TACTICAL_DEVICES[progress.selectedTacticalId || "none"] || T.TACTICAL_DEVICES.none;
+    const arm = T.ARMORS[progress.selectedArmorId || "none"] || T.ARMORS.none;
+    const spc = T.SPECIAL_ITEMS[progress.selectedSpecialId || "none"] || T.SPECIAL_ITEMS.none;
+
+    const tabs = [
+      { id: "secondary", title: "🔫 Оружие 2" },
+      { id: "tactical",  title: "💣 Устройства" },
+      { id: "armor",     title: "🦺 Броня" },
+      { id: "special",   title: "⚡ Спецпредметы" },
+    ];
+    const tabsHtml = tabs.map((tb) =>
+      `<button class="filter-chip ${tb.id === selectedGearTab ? "active" : ""}" data-gear-tab="${tb.id}">${tb.title}</button>`
+    ).join("");
+
+    let itemsHtml = "";
+    if (selectedGearTab === "secondary") {
+      itemsHtml = Object.values(T.SECONDARY_WEAPONS).map((item) => {
+        const meta = SECONDARY_META[item.id] || { desc: "", unlockCoins: 0 };
+        const unlocked = progress.unlockedSecondaryIds.includes(item.id);
+        const selected = progress.selectedSecondaryId === item.id;
+        const canBuy = !unlocked && progress.coins >= meta.unlockCoins;
+        return `
+          <div class="card" style="border-color:${selected ? "#38bdf8" : "rgba(255,255,255,0.12)"}">
+            <div class="card-row">
+              <div>
+                <div class="card-title">${item.name} ${selected ? "✓" : ""}</div>
+                <div class="card-sub">${meta.desc}</div>
+              </div>
+              <button class="btn-action" data-gear-act="secondary:${item.id}:${meta.unlockCoins}" style="background:${selected ? "#4ade80" : unlocked ? "#38bdf8" : "#f5a623"}" ${selected || (!unlocked && !canBuy) ? "disabled" : ""}>
+                ${selected ? "НАДЕТО" : unlocked ? "ВЫБРАТЬ" : `КУПИТЬ • ${fmt(meta.unlockCoins)}●`}
+              </button>
+            </div>
+            ${item.id !== "none" ? `<div class="class-stat-row"><span class="class-stat-chip">Урон: ${item.damage}</span><span class="class-stat-chip">Боезапас: ${item.maxAmmo}</span><span class="class-stat-chip">КД: ${item.cd}с</span></div>` : ""}
+          </div>`;
+      }).join("");
+    } else if (selectedGearTab === "tactical") {
+      itemsHtml = Object.values(T.TACTICAL_DEVICES).map((item) => {
+        const meta = TACTICAL_META[item.id] || { desc: "", unlockCoins: 0, accent: "#a78bfa" };
+        const unlocked = progress.unlockedTacticalIds.includes(item.id);
+        const selected = progress.selectedTacticalId === item.id;
+        const canBuy = !unlocked && progress.coins >= meta.unlockCoins;
+        return `
+          <div class="card" style="border-color:${selected ? meta.accent : "rgba(255,255,255,0.12)"}">
+            <div class="card-row">
+              <div>
+                <div class="card-title">${item.name} ${selected ? "✓" : ""}</div>
+                <div class="card-sub">${meta.desc}</div>
+              </div>
+              <button class="btn-action" data-gear-act="tactical:${item.id}:${meta.unlockCoins}" style="background:${selected ? "#4ade80" : unlocked ? meta.accent : "#f5a623"}" ${selected || (!unlocked && !canBuy) ? "disabled" : ""}>
+                ${selected ? "НАДЕТО" : unlocked ? "ВЫБРАТЬ" : `КУПИТЬ • ${fmt(meta.unlockCoins)}●`}
+              </button>
+            </div>
+            ${item.id !== "none" ? `<div class="class-stat-row"><span class="class-stat-chip">Заряды: ${item.uses}</span><span class="class-stat-chip">КД: ${item.cd}с</span></div>` : ""}
+          </div>`;
+      }).join("");
+    } else if (selectedGearTab === "armor") {
+      itemsHtml = Object.values(T.ARMORS).map((item) => {
+        const unlocked = progress.unlockedArmorIds.includes(item.id);
+        const selected = progress.selectedArmorId === item.id;
+        const cost = item.unlockCoins || 0;
+        const canBuy = !unlocked && progress.coins >= cost;
+        return `
+          <div class="card" style="border-color:${selected ? "#4ade80" : "rgba(255,255,255,0.12)"}">
+            <div class="card-row">
+              <div>
+                <div class="card-title">${item.name} ${selected ? "✓" : ""}</div>
+                <div class="card-sub">+${item.defenseBonus} к макс. HP • ${pctTxt(item.damageReduction)} шанс блока удара</div>
+              </div>
+              <button class="btn-action" data-gear-act="armor:${item.id}:${cost}" style="background:${selected ? "#4ade80" : unlocked ? "#38bdf8" : "#f5a623"}" ${selected || (!unlocked && !canBuy) ? "disabled" : ""}>
+                ${selected ? "НАДЕТО" : unlocked ? "ВЫБРАТЬ" : `КУПИТЬ • ${fmt(cost)}●`}
+              </button>
+            </div>
+          </div>`;
+      }).join("");
+    } else {
+      itemsHtml = Object.values(T.SPECIAL_ITEMS).map((item) => {
+        const unlocked = progress.unlockedSpecialIds.includes(item.id);
+        const selected = progress.selectedSpecialId === item.id;
+        const cost = item.unlockCoins || 0;
+        const canBuy = !unlocked && progress.coins >= cost;
+        return `
+          <div class="card" style="border-color:${selected ? "#facc15" : "rgba(255,255,255,0.12)"}">
+            <div class="card-row">
+              <div>
+                <div class="card-title">${item.name} ${selected ? "✓" : ""}</div>
+                <div class="card-sub">${item.desc}</div>
+              </div>
+              <button class="btn-action" data-gear-act="special:${item.id}:${cost}" style="background:${selected ? "#4ade80" : unlocked ? "#a78bfa" : "#f5a623"}" ${selected || (!unlocked && !canBuy) ? "disabled" : ""}>
+                ${selected ? "НАДЕТО" : unlocked ? "ВЫБРАТЬ" : `КУПИТЬ • ${fmt(cost)}●`}
+              </button>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    content.innerHTML = `
+      <div class="card" style="border-color:rgba(56,189,248,0.45)">
+        <div class="card-row">
+          <div class="card-sub" style="color:#7dd3fc;font-weight:900">СВОДКА СБОРКИ (5 СЛОТОВ)</div>
+          <span class="card-badge">${cls.title}</span>
+        </div>
+        <div class="class-stat-row">
+          <span class="class-stat-chip">🔫 ${sec.name}</span>
+          <span class="class-stat-chip">💣 ${tac.name}</span>
+          <span class="class-stat-chip">🦺 ${arm.name}</span>
+          <span class="class-stat-chip">⚡ ${spc.name}</span>
+        </div>
+        <div class="mod-diff-grid">
+          <div class="mod-diff-item"><span>Бонус урона</span><strong>+${pctTxt(stats.dmgPct)}</strong></div>
+          <div class="mod-diff-item"><span>Здоровье</span><strong>${stats.maxHp} HP</strong></div>
+          <div class="mod-diff-item"><span>Щит</span><strong>${stats.startingShield}/${stats.maxShield}</strong></div>
+          <div class="mod-diff-item"><span>Блок урона</span><strong>${pctTxt(stats.dmgReduction)}</strong></div>
+          <div class="mod-diff-item"><span>Крит</span><strong>${pctTxt(stats.critChance)}</strong></div>
+          <div class="mod-diff-item"><span>Магнит</span><strong>${stats.magnetRadius.toFixed(1)} м</strong></div>
+        </div>
+        ${syn ? `<div class="synergy-box"><strong>Синергия «${syn.title}»:</strong> ${syn.description}</div>` : ""}
+        <div class="prep-actions">
+          <button class="prep-link-btn" data-subnav="classes">🪖 Классы</button>
+          <button class="prep-link-btn" data-subnav="mods">⚙ Моды оружия</button>
+        </div>
+      </div>
+      <div class="chip-strip">${tabsHtml}</div>
+      ${itemsHtml}`;
+
+    wireSubnavButtons(content);
+    content.querySelectorAll("[data-gear-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        selectedGearTab = btn.dataset.gearTab;
+        renderGearScreen(content);
+      });
+    });
+
+    content.querySelectorAll("[data-gear-act]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [kind, id, rawCost] = btn.dataset.gearAct.split(":");
+        const cost = Number(rawCost) || 0;
+        const map = {
+          secondary: ["unlockedSecondaryIds", "selectedSecondaryId"],
+          tactical:  ["unlockedTacticalIds",  "selectedTacticalId"],
+          armor:     ["unlockedArmorIds",     "selectedArmorId"],
+          special:   ["unlockedSpecialIds",   "selectedSpecialId"],
+        }[kind];
+        if (!map) return;
+        const [unlockedKey, selectedKey] = map;
+        if (!progress[unlockedKey].includes(id)) {
+          if (progress.coins < cost) return;
+          progress.coins -= cost;
+          progress[unlockedKey].push(id);
+          beep(820, 0.12, "triangle", 0.07);
+          vibrate(30);
+        } else {
+          beep(600, 0.08, "triangle", 0.05);
+        }
+        progress[selectedKey] = id;
+        saveProgress();
+        syncEngineConfig(false);
+        updateMainMenuHeader();
+        renderGearScreen(content);
+      });
+    });
+  }
+
+  // Exact HOI4 node coordinates
   const NODE_W = 146;
   const NODE_H = 76;
   const ROW_Y = [46, 148, 250, 352, 454];
@@ -302,7 +1048,6 @@
     const canvasW = 1008;
     const canvasH = 556;
 
-    // SVG connecting lines
     const lines = [];
     for (const node of T.TECH_NODES) {
       const to = getNodePos(node);
@@ -393,7 +1138,9 @@
     const wrap = $("tech-graph-wrap");
     content.querySelectorAll("[data-jump-branch]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        if (wrap) wrap.scrollTo({ left: Math.max(0, branchHeaderX(btn.dataset.jumpBranch) - 24), behavior: "smooth" });
+        if (wrap && typeof wrap.scrollTo === "function") {
+          wrap.scrollTo({ left: Math.max(0, branchHeaderX(btn.dataset.jumpBranch) - 24), behavior: "smooth" });
+        }
       });
     });
     content.querySelectorAll("[data-tech]").forEach((btn) => {
@@ -427,7 +1174,7 @@
         }
         checkAchievements(false);
         saveProgress();
-        syncEngineConfig();
+        syncEngineConfig(false);
         updateMainMenuHeader();
         beep(760, 0.12, "triangle", 0.07);
         vibrate(30);
@@ -469,7 +1216,6 @@
       const isEq = equipped[m.slot] === m.id;
       const canBuy = !unlocked && progress.coins >= m.coins && progress.researchPoints >= m.rp;
 
-      // Live Before -> After stat preview!
       const previewEq = Object.assign({}, equipped, { [m.slot]: isEq ? null : m.id });
       const nextStats = T.computePlayerStats(progress, selectedModWeaponId, previewEq);
       const nextDmg = Math.round(baseDmg * (1 + nextStats.dmgPct));
@@ -550,7 +1296,7 @@
           checkAchievements(false);
         }
         saveProgress();
-        syncEngineConfig();
+        syncEngineConfig(false);
         updateMainMenuHeader();
         renderModsScreen(content);
       });
@@ -639,7 +1385,7 @@
         if (!progress.unlockedSkins.includes(id)) return;
         progress.selectedSkinId = id;
         saveProgress();
-        syncEngineConfig();
+        syncEngineConfig(false);
         beep(640, 0.08, "sine", 0.05);
         renderAchievementsScreen(content);
       });
@@ -655,6 +1401,10 @@
   function renderSubmenu(screen) {
     const content = $("submenu-content");
     const titles = {
+      campaign: `КАМПАНИЯ (${progress.completedCampaignMissions.length}/${ALL_MISSIONS.length})`,
+      endless: "БЕСКОНЕЧНЫЙ НАТИСК",
+      classes: "КЛАССЫ ПЕРСОНАЖЕЙ",
+      gear: "СНАРЯЖЕНИЕ",
       upgrades: "ПРОКАЧКА",
       weapons: `ОРУЖИЕ (${progress.unlockedWeaponIds.length}/25)`,
       locations: "ЛОКАЦИИ",
@@ -670,6 +1420,10 @@
     $("submenu-coins-text").textContent = fmt(progress.coins);
     if ($("submenu-rp-text")) $("submenu-rp-text").textContent = fmt(progress.researchPoints);
 
+    if (screen === "campaign") { renderCampaignScreen(content); return; }
+    if (screen === "endless") { renderEndlessScreen(content); return; }
+    if (screen === "classes") { renderClassesScreen(content); return; }
+    if (screen === "gear") { renderGearScreen(content); return; }
     if (screen === "tech") { renderTechScreen(content); return; }
     if (screen === "mods") { renderModsScreen(content); return; }
     if (screen === "bosses") { renderBossesScreen(content); return; }
@@ -710,7 +1464,7 @@
           progress.coins -= cost;
           progress[u.field] = lvl + 1;
           saveProgress();
-          syncEngineConfig();
+          syncEngineConfig(false);
           beep(680, 0.1, "triangle", 0.06);
           vibrate(25);
           renderSubmenu("upgrades");
@@ -783,6 +1537,9 @@
       const rank = rankForKills(progress.totalKills);
       const next = nextRankAfter(progress.totalKills);
       const pct = next ? Math.min(100, ((progress.totalKills - rank.req) / Math.max(1, next.req - rank.req)) * 100) : 100;
+      const clsId = progress.selectedClassId || "assault";
+      const cls = T && T.CHARACTER_CLASSES ? (T.CHARACTER_CLASSES[clsId] || T.CHARACTER_CLASSES.assault) : { title: "Штурмовик" };
+      const clsLvl = (progress.classLevels && progress.classLevels[clsId]) || 1;
       content.innerHTML = `
         <div class="card" style="align-items:center;border-color:${rank.color}99;padding:20px">
           <div style="font-size:36px;color:${rank.color}">★</div>
@@ -790,6 +1547,15 @@
           <div class="card-sub" style="color:${rank.color};font-weight:700">${next ? `До «${next.title}»: ${fmt(next.req - progress.totalKills)} убийств` : "Максимальное воинское звание!"}</div>
           <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${rank.color}"></div></div>
           <button id="btn-profile-ranks" class="btn-outline" style="margin-top:4px">Все звания</button>
+        </div>
+        <div class="card">
+          <div style="color:#f5a623;font-size:12px;font-weight:900;letter-spacing:0.8px">БОЕВЫЕ ОПЕРАЦИИ 4.0</div>
+          <div class="stat-line"><span>Активный класс</span><strong>${cls.title} (Ур. ${clsLvl})</strong></div>
+          <div class="stat-line"><span>Пройдено миссий кампании</span><strong>${progress.completedCampaignMissions.length} / ${ALL_MISSIONS.length}</strong></div>
+          <div class="stat-line"><span>Натиск (лучшая волна)</span><strong style="color:#facc15">${progress.endlessBestWave || 0}</strong></div>
+          <div class="stat-line"><span>Натиск (рекорд убийств)</span><strong>${fmt(progress.endlessBestKills)}</strong></div>
+          <div class="stat-line"><span>Завершено случайных событий</span><strong>${fmt(progress.totalEventsCompleted)}</strong></div>
+          <div class="stat-line"><span>Применено способностей / снаряжения</span><strong>${fmt(progress.gearUsesCount)}</strong></div>
         </div>
         <div class="card">
           <div style="color:#f5a623;font-size:12px;font-weight:900;letter-spacing:0.8px">РЕКОРДЫ И СТАТИСТИКА</div>
@@ -806,7 +1572,7 @@
           <div class="stat-line"><span>Открыто оружия</span><strong>${progress.unlockedWeaponIds.length} / 25</strong></div>
           <div class="stat-line"><span>Открыто локаций</span><strong>${progress.unlockedLocationIds.length} / 6</strong></div>
         </div>`;
-      $("btn-profile-ranks").addEventListener("click", () => openScreen("ranks"));
+      $("btn-profile-ranks").addEventListener("click", () => openScreen("ranks", true));
     } else if (screen === "ranks") {
       const cur = rankForKills(progress.totalKills);
       content.innerHTML = RANKS.map((r) => {
@@ -864,11 +1630,14 @@
           const field = btn.dataset.toggle;
           progress[field] = !progress[field];
           saveProgress();
-          syncEngineConfig();
+          syncEngineConfig(false);
           renderSubmenu("settings");
         });
       });
-      $("btn-open-reset").addEventListener("click", () => show("confirm-reset-overlay", true));
+      $("btn-open-reset").addEventListener("click", () => {
+        show("confirm-reset-overlay", true);
+        syncPlatformChrome();
+      });
     }
   }
 
@@ -881,33 +1650,197 @@
       </div>`;
   }
 
+  function updateMissionHudPill() {
+    const pill = $("hud-mission-pill");
+    if (!pill) return;
+    if (runMode === "campaign" && activeMission) {
+      let cur = 0;
+      if (activeMission.objectiveType === "KILLS") cur = lastRun.kills;
+      else if (activeMission.objectiveType === "SURVIVE_SEC") cur = runElapsedSec;
+      else if (activeMission.objectiveType === "DISTANCE") cur = distanceMeters;
+      else if (activeMission.objectiveType === "DEFEAT_ARMORED") cur = runArmoredKills;
+      else if (activeMission.objectiveType === "DEFEAT_KING") cur = runKingKills;
+      pill.textContent = `🎯 ${cur}/${activeMission.targetValue}`;
+    } else {
+      const wave = Math.floor((lastRun.kills || 0) / 12) + 1;
+      pill.textContent = `Волна ${wave} • ${fmt(distanceMeters)}м`;
+    }
+  }
+
+  function updateCombatActionBar(hud) {
+    const clsId = progress.selectedClassId || "assault";
+    const cls = T && T.CHARACTER_CLASSES ? (T.CHARACTER_CLASSES[clsId] || T.CHARACTER_CLASSES.assault) : { abilityName: "Способность" };
+    const sec = T && T.SECONDARY_WEAPONS ? (T.SECONDARY_WEAPONS[progress.selectedSecondaryId || "none"] || T.SECONDARY_WEAPONS.none) : { id: "none", name: "Нет", maxAmmo: 0 };
+    const tac = T && T.TACTICAL_DEVICES ? (T.TACTICAL_DEVICES[progress.selectedTacticalId || "none"] || T.TACTICAL_DEVICES.none) : { id: "none", name: "Нет", uses: 0 };
+
+    const abBtn = $("btn-ability");
+    if (abBtn) {
+      const abCd = hud ? hud.abilityCd : 0;
+      const abActive = hud ? hud.abilityActiveSec : 0;
+      $("btn-ability-title").textContent = (hud && hud.abilityName) || cls.abilityName;
+      $("btn-ability-sub").textContent = abActive > 0 ? `АКТИВНО ${abActive}с` : abCd > 0 ? `КД ${abCd}с` : "ГОТОВО";
+      abBtn.classList.toggle("is-active", abActive > 0);
+      abBtn.classList.toggle("on-cooldown", abCd > 0 && abActive <= 0);
+    }
+
+    const secBtn = $("btn-secondary");
+    if (secBtn) {
+      const secId = (hud && hud.secId) || sec.id;
+      const showSec = secId && secId !== "none";
+      secBtn.classList.toggle("hidden", !showSec);
+      if (showSec) {
+        const ammo = hud ? hud.secAmmo : sec.maxAmmo;
+        const maxAmmo = hud ? hud.secMaxAmmo : sec.maxAmmo;
+        const cd = hud ? hud.secCd : 0;
+        $("btn-secondary-title").textContent = sec.name;
+        $("btn-secondary-sub").textContent = ammo <= 0 ? "ПУСТО" : cd > 0 ? `КД ${cd}с` : `${ammo}/${maxAmmo}`;
+        secBtn.classList.toggle("on-cooldown", cd > 0 || ammo <= 0);
+      }
+    }
+
+    const tacBtn = $("btn-tactical");
+    if (tacBtn) {
+      const tacId = (hud && hud.tacId) || tac.id;
+      const showTac = tacId && tacId !== "none";
+      tacBtn.classList.toggle("hidden", !showTac);
+      if (showTac) {
+        const uses = hud ? hud.tacUses : tac.uses;
+        const cd = hud ? hud.tacCd : 0;
+        $("btn-tactical-title").textContent = tac.name;
+        $("btn-tactical-sub").textContent = uses <= 0 ? "НЕТ ЗАР." : cd > 0 ? `КД ${cd}с` : `×${uses}`;
+        tacBtn.classList.toggle("on-cooldown", cd > 0 || uses <= 0);
+      }
+    }
+  }
+
+  function checkCampaignObjectiveMet() {
+    if (runMode !== "campaign" || !activeMission || isGameOver || campaignCompletedThisRun) return false;
+    const elapsed = Math.max(runElapsedSec, Math.floor((Date.now() - runStartMs) / 1000));
+    switch (activeMission.objectiveType) {
+      case "KILLS": return lastRun.kills >= activeMission.targetValue;
+      case "SURVIVE_SEC": return elapsed >= activeMission.targetValue;
+      case "DISTANCE": return distanceMeters >= activeMission.targetValue;
+      case "DEFEAT_ARMORED": return runArmoredKills >= activeMission.targetValue;
+      case "DEFEAT_KING": return runKingKills >= activeMission.targetValue;
+      default: return false;
+    }
+  }
+
+  function showCampaignResultsModal(success, coinsEarned, rpEarned) {
+    const mission = activeMission;
+    if (!mission) return;
+    const titleEl = $("camp-res-title");
+    titleEl.textContent = success ? "МИССИЯ ВЫПОЛНЕНА!" : "ПРОВАЛ МИССИИ";
+    titleEl.className = `modal-title ${success ? "success" : "danger"}`;
+    $("camp-res-sub").textContent = success ? "Тактическая задача успешно выполнена!" : "Боец пал до выполнения задания";
+    $("camp-res-mission").textContent = mission.title;
+    $("camp-res-kills").textContent = fmt(lastRun.kills);
+    $("camp-res-coins").textContent = `+${fmt(coinsEarned)}`;
+    $("camp-res-rp").textContent = `+${fmt(rpEarned)}`;
+
+    const nextM = nextMissionAfter(mission.id);
+    const nextUnlocked = !!nextM && progress.completedCampaignMissions.includes(mission.id);
+    const nextBtn = $("btn-camp-next");
+    if (nextBtn) nextBtn.classList.toggle("hidden", !nextUnlocked);
+    show("campaign-results-overlay", true);
+    syncPlatformChrome();
+  }
+
+  function completeCampaignVictory() {
+    if (!activeMission || campaignCompletedThisRun || isGameOver) return;
+    campaignCompletedThisRun = true;
+    isGameOver = true;
+    isPaused = true;
+    if (window.GameAPI && typeof window.GameAPI.setPaused === "function") {
+      window.GameAPI.setPaused(true);
+    }
+
+    const coinsEarned = activeMission.rewardCoins;
+    const rpEarned = activeMission.rewardRp;
+    progress.coins += coinsEarned;
+    progress.researchPoints += rpEarned;
+    if (!progress.completedCampaignMissions.includes(activeMission.id)) {
+      progress.completedCampaignMissions.push(activeMission.id);
+    }
+    const nextM = nextMissionAfter(activeMission.id);
+    if (nextM) progress.activeCampaignMissionId = nextM.id;
+    checkAchievements(false);
+    saveProgress();
+    updateMainMenuHeader();
+
+    beep(920, 0.2, "triangle", 0.08);
+    vibrate([45, 30, 65]);
+    showCampaignResultsModal(true, coinsEarned, rpEarned);
+  }
+
   function startRun() {
     progress.totalRuns += 1;
     checkAchievements(true);
     saveProgress();
     isPaused = false;
     isGameOver = false;
+    campaignCompletedThisRun = false;
     hasSwiped = false;
+    runStartMs = Date.now();
+    runElapsedSec = 0;
+    distanceMeters = 0;
+    runArmoredKills = 0;
+    runKingKills = 0;
+    runBossesDefeatedCount = 0;
+    lastRun = { weapon: "Ranger-9", progress: 0, damage: 29, kills: 0, coins: 0 };
+
     show("hud-swipe-hint", true);
     show("hud-env-banner", false);
-    syncEngineConfig();
-    openScreen("playing");
+    show("hud-event-card", false);
+    show("hud-boss-card", false);
+    show("pause-overlay", false);
+    show("gameover-overlay", false);
+    show("campaign-results-overlay", false);
+    show("endless-results-overlay", false);
+
+    syncEngineConfig(true);
+    updateMissionHudPill();
+    updateCombatActionBar(null);
+    openScreen("playing", false);
     if (window.GameAPI) window.GameAPI.startGame();
   }
 
-  function returnToMenu() {
-    isPaused = false;
-    isGameOver = false;
-    show("pause-overlay", false);
-    show("gameover-overlay", false);
-    show("hud-env-banner", false);
-    if (window.GameAPI) window.GameAPI.returnToMenu();
-    openScreen("main");
+  function startCampaignMission(mission) {
+    runMode = "campaign";
+    activeMission = mission;
+    runLocationId = mission.locationId || "desert";
+    progress.activeCampaignMissionId = mission.id;
+    saveProgress();
+    startRun();
   }
 
-  function togglePause() {
+  function startEndlessRun() {
+    runMode = "endless";
+    activeMission = null;
+    runLocationId = progress.selectedLocationId || "desert";
+    startRun();
+  }
+
+  function returnToMenu(targetScreen) {
+    isPaused = false;
+    isGameOver = false;
+    campaignCompletedThisRun = false;
+    show("pause-overlay", false);
+    show("gameover-overlay", false);
+    show("campaign-results-overlay", false);
+    show("endless-results-overlay", false);
+    show("hud-env-banner", false);
+    show("hud-event-card", false);
+    if (window.GameAPI) {
+      window.GameAPI.returnToMenu();
+      if (window.GameAPI.setLocation) window.GameAPI.setLocation(progress.selectedLocationId);
+    }
+    openScreen(targetScreen || "main", false);
+  }
+
+  function togglePause(forcePause) {
     if (currentScreen !== "playing" || isGameOver) return;
-    isPaused = !isPaused;
+    isPaused = typeof forcePause === "boolean" ? forcePause : !isPaused;
     show("pause-overlay", isPaused);
     if (window.GameAPI) window.GameAPI.setPaused(isPaused);
   }
@@ -917,8 +1850,9 @@
     onReady: () => {
       show("loading-overlay", false);
       show("error-overlay", false);
-      syncEngineConfig();
-      openScreen("main");
+      syncViewportMetrics();
+      syncEngineConfig(false);
+      openScreen("main", false);
     },
     onError: (msg) => {
       show("loading-overlay", false);
@@ -964,6 +1898,8 @@
       $("hud-barrel-fill").style.width = `${pct}%`;
       $("hud-progress-ratio").textContent = `${fmt(weaponProgress)} / ${fmt(nextWeaponUnlockHp)}`;
 
+      updateMissionHudPill();
+
       const showBoss = bossName && bossMaxHp > 0;
       show("hud-boss-card", !!showBoss);
       if (showBoss) {
@@ -971,6 +1907,51 @@
         $("hud-boss-hp").textContent = `${fmt(bossHp)} / ${fmt(bossMaxHp)}`;
         $("hud-boss-fill").style.width = `${Math.max(0, Math.min(100, (bossHp / bossMaxHp) * 100))}%`;
       }
+
+      if (checkCampaignObjectiveMet()) completeCampaignVictory();
+    },
+    onCombatHud: (hudJson) => {
+      if (currentScreen !== "playing") return;
+      try {
+        const hud = JSON.parse(hudJson);
+        distanceMeters = Math.max(distanceMeters, Number(hud.distanceMeters) || 0);
+        runElapsedSec = Math.max(runElapsedSec, Number(hud.runElapsedSec) || 0);
+        updateMissionHudPill();
+        updateCombatActionBar(hud);
+
+        const evCard = $("hud-event-card");
+        if (evCard) {
+          const hasEv = !!hud.eventTitle;
+          evCard.classList.toggle("hidden", !hasEv);
+          if (hasEv) {
+            evCard.classList.toggle("hazard", !!hud.eventIsHazard);
+            $("hud-event-title").textContent = hud.eventTitle;
+            $("hud-event-desc").textContent = hud.eventDesc || "";
+            $("hud-event-timer").textContent = `${hud.eventSecLeft || 0}с`;
+          }
+        }
+        if (checkCampaignObjectiveMet()) completeCampaignVictory();
+      } catch (_) {}
+    },
+    onCombatEventReward: (eventId, title, coins, rp) => {
+      const safeCoins = Math.max(0, Number(coins) || 0);
+      const safeRp = Math.max(0, Number(rp) || 0);
+      progress.coins += safeCoins;
+      progress.researchPoints += safeRp;
+      progress.totalEventsCompleted += 1;
+      progress.eventRewardsEarned += safeCoins;
+      checkAchievements(false);
+      saveProgress();
+      updateMainMenuHeader();
+      beep(860, 0.14, "triangle", 0.07);
+      vibrate(35);
+      showAchToast(title || "СОБЫТИЕ ЗАВЕРШЕНО", `+${fmt(safeCoins)}● +${safeRp}◆`, 3000);
+    },
+    onGearUsed: () => {
+      progress.gearUsesCount += 1;
+      saveProgress();
+      beep(700, 0.09, "triangle", 0.06);
+      vibrate(25);
     },
     onBossStatus: (rawJson) => {
       if (currentScreen !== "playing") return;
@@ -989,9 +1970,15 @@
       } catch (_) {}
     },
     onBossDefeated: (kind, name, rpReward, coinReward) => {
+      runBossesDefeatedCount += 1;
+      if (kind === "king") {
+        runKingKills += 1;
+        progress.kingKills += 1;
+      } else if (kind === "armored") {
+        runArmoredKills += 1;
+        progress.armoredKills += 1;
+      }
       progress.bossKills += 1;
-      if (kind === "king") progress.kingKills += 1;
-      else if (kind === "armored") progress.armoredKills += 1;
       progress.researchPoints += Math.max(1, Number(rpReward) || 2);
       saveProgress();
       updateMainMenuHeader();
@@ -999,6 +1986,7 @@
       vibrate([45, 30, 60]);
       showAchToast("БОСС ПОВЕРЖЕН!", `${name} • +${rpReward}◆ +${fmt(coinReward)}●`, 3400);
       checkAchievements(false);
+      if (checkCampaignObjectiveMet()) completeCampaignVictory();
     },
     onAmmoChanged: (ammo, maxAmmo, reloading, streak) => {
       if (currentScreen !== "playing") return;
@@ -1075,38 +2063,117 @@
       vibrate(12);
     },
     onGameOver: (killerName) => {
+      if (isGameOver) return;
       isGameOver = true;
       isPaused = true;
+      const durationSec = Math.max(1, runElapsedSec, Math.floor((Date.now() - runStartMs) / 1000));
       checkAchievements(false);
       vibrate([80, 40, 120]);
       beep(160, 0.35, "sawtooth", 0.08);
-      $("go-killer").textContent = `До вас добрался: ${killerName || "Зомби"}`;
-      $("go-weapon").textContent = lastRun.weapon;
-      $("go-progress").textContent = fmt(lastRun.progress);
-      $("go-damage").textContent = fmt(lastRun.damage);
-      $("go-kills").textContent = fmt(lastRun.kills);
-      $("go-coins").textContent = fmt(lastRun.coins);
-      show("gameover-overlay", true);
+
+      if (runMode === "campaign" && activeMission) {
+        let met = false;
+        if (activeMission.objectiveType === "KILLS") met = lastRun.kills >= activeMission.targetValue;
+        else if (activeMission.objectiveType === "SURVIVE_SEC") met = durationSec >= activeMission.targetValue;
+        else if (activeMission.objectiveType === "DISTANCE") met = distanceMeters >= activeMission.targetValue;
+        else if (activeMission.objectiveType === "DEFEAT_ARMORED") met = runArmoredKills >= activeMission.targetValue;
+        else if (activeMission.objectiveType === "DEFEAT_KING") met = runKingKills >= activeMission.targetValue;
+
+        let coinsEarned = 0;
+        let rpEarned = 0;
+        if (met) {
+          coinsEarned = activeMission.rewardCoins;
+          rpEarned = activeMission.rewardRp;
+          progress.coins += coinsEarned;
+          progress.researchPoints += rpEarned;
+          if (!progress.completedCampaignMissions.includes(activeMission.id)) {
+            progress.completedCampaignMissions.push(activeMission.id);
+          }
+          const nextM = nextMissionAfter(activeMission.id);
+          if (nextM) progress.activeCampaignMissionId = nextM.id;
+        }
+        saveProgress();
+        updateMainMenuHeader();
+        showCampaignResultsModal(met, coinsEarned, rpEarned);
+      } else {
+        const wave = Math.floor(lastRun.kills / 12) + 1;
+        const coinsEarned = lastRun.kills * 3 + wave * 12;
+        const rpEarned = Math.floor(wave / 2) + 1;
+        const isNewRecord = wave > progress.endlessBestWave ||
+          (wave === progress.endlessBestWave && durationSec > progress.endlessBestDurationSec);
+
+        progress.coins += coinsEarned;
+        progress.researchPoints += rpEarned;
+        progress.endlessBestWave = Math.max(progress.endlessBestWave, wave);
+        progress.endlessBestDurationSec = Math.max(progress.endlessBestDurationSec, durationSec);
+        progress.endlessBestKills = Math.max(progress.endlessBestKills, lastRun.kills);
+        progress.endlessBestBosses = Math.max(progress.endlessBestBosses, runBossesDefeatedCount);
+        saveProgress();
+        updateMainMenuHeader();
+
+        $("end-res-sub").textContent = `До вас добрался: ${killerName || "Зомби"}`;
+        show("end-res-record", isNewRecord);
+        $("end-res-wave").textContent = fmt(wave);
+        $("end-res-time").textContent = formatDuration(durationSec);
+        $("end-res-kills").textContent = fmt(lastRun.kills);
+        $("end-res-bosses").textContent = fmt(runBossesDefeatedCount);
+        $("end-res-coins").textContent = `+${fmt(coinsEarned)}`;
+        $("end-res-rp").textContent = `+${fmt(rpEarned)}`;
+        show("endless-results-overlay", true);
+        syncPlatformChrome();
+      }
     },
   };
 
-  // Wire buttons
-  $("btn-play").addEventListener("click", startRun);
-  $("btn-rank-pill").addEventListener("click", () => openScreen("ranks"));
-  $("btn-settings-top").addEventListener("click", () => openScreen("settings"));
-  $("btn-submenu-back").addEventListener("click", () => openScreen("main"));
-  $("btn-pause").addEventListener("click", togglePause);
-  $("btn-resume").addEventListener("click", togglePause);
+  // Wire Combat Action Bar buttons
+  $("btn-ability").addEventListener("click", () => {
+    if (window.GameAPI && typeof window.GameAPI.activateClassAbility === "function") {
+      window.GameAPI.activateClassAbility();
+    }
+  });
+  $("btn-secondary").addEventListener("click", () => {
+    if (window.GameAPI && typeof window.GameAPI.fireSecondary === "function") {
+      window.GameAPI.fireSecondary();
+    }
+  });
+  $("btn-tactical").addEventListener("click", () => {
+    if (window.GameAPI && typeof window.GameAPI.activateTactical === "function") {
+      window.GameAPI.activateTactical();
+    }
+  });
+
+  // Wire Navigation & Modal Buttons
+  $("btn-rank-pill").addEventListener("click", () => openScreen("ranks", true));
+  $("btn-settings-top").addEventListener("click", () => openScreen("settings", true));
+  $("btn-submenu-back").addEventListener("click", navigateBack);
+  $("btn-pause").addEventListener("click", () => togglePause());
+  $("btn-resume").addEventListener("click", () => togglePause(false));
   $("btn-restart-pause").addEventListener("click", startRun);
-  $("btn-menu-pause").addEventListener("click", returnToMenu);
+  $("btn-menu-pause").addEventListener("click", () => returnToMenu("main"));
   $("btn-play-again").addEventListener("click", startRun);
-  $("btn-menu-gameover").addEventListener("click", returnToMenu);
+  $("btn-menu-gameover").addEventListener("click", () => returnToMenu("main"));
+  $("btn-camp-next").addEventListener("click", () => {
+    if (!activeMission) return;
+    const nextM = nextMissionAfter(activeMission.id);
+    if (nextM) startCampaignMission(nextM);
+    else returnToMenu("campaign");
+  });
+  $("btn-camp-retry").addEventListener("click", () => {
+    if (activeMission) startCampaignMission(activeMission);
+    else startRun();
+  });
+  $("btn-camp-menu").addEventListener("click", () => returnToMenu("campaign"));
+  $("btn-end-again").addEventListener("click", startEndlessRun);
+  $("btn-end-menu").addEventListener("click", () => returnToMenu("main"));
   $("btn-retry-load").addEventListener("click", () => location.reload());
-  $("btn-confirm-reset-no").addEventListener("click", () => show("confirm-reset-overlay", false));
+  $("btn-confirm-reset-no").addEventListener("click", () => {
+    show("confirm-reset-overlay", false);
+    syncPlatformChrome();
+  });
   $("btn-confirm-reset-yes").addEventListener("click", () => {
     progress = defaultProgress();
     saveProgress();
-    syncEngineConfig();
+    syncEngineConfig(false);
     if (window.GameAPI && window.GameAPI.setGraphicsQuality) {
       window.GameAPI.setGraphicsQuality(progress.graphicsQuality);
     }
@@ -1114,17 +2181,31 @@
       window.GameAPI.setLocation(progress.selectedLocationId);
     }
     show("confirm-reset-overlay", false);
-    openScreen("main");
+    openScreen("main", false);
   });
 
   document.querySelectorAll("[data-nav]").forEach((btn) => {
-    btn.addEventListener("click", () => openScreen(btn.dataset.nav));
+    btn.addEventListener("click", () => openScreen(btn.dataset.nav, true));
   });
 
-  // Android hardware Back button integration (called from Capacitor MainActivity / backbutton)
+  // Keyboard shortcuts for desktop browsers
+  window.addEventListener("keydown", (e) => {
+    if (currentScreen !== "playing" || isPaused || isGameOver) return;
+    if (e.key === "1" || e.key === "q" || e.key === "Q") {
+      if (window.GameAPI && window.GameAPI.activateClassAbility) window.GameAPI.activateClassAbility();
+    } else if (e.key === "2" || e.key === "e" || e.key === "E") {
+      if (window.GameAPI && window.GameAPI.fireSecondary) window.GameAPI.fireSecondary();
+    } else if (e.key === "3" || e.key === "r" || e.key === "R") {
+      if (window.GameAPI && window.GameAPI.activateTactical) window.GameAPI.activateTactical();
+    }
+  });
+
+  // Unified Hardware / Telegram / Browser Back Handler
   window.DesertRunBackHandler = function () {
-    if (!$("confirm-reset-overlay").classList.contains("hidden")) {
+    const resetEl = $("confirm-reset-overlay");
+    if (resetEl && !resetEl.classList.contains("hidden")) {
       show("confirm-reset-overlay", false);
+      syncPlatformChrome();
       return true;
     }
     if (currentScreen === "playing" && !isGameOver) {
@@ -1132,7 +2213,7 @@
       return true;
     }
     if (currentScreen !== "main" && currentScreen !== "playing") {
-      openScreen("main");
+      navigateBack();
       return true;
     }
     return false;
@@ -1140,4 +2221,62 @@
   document.addEventListener("backbutton", (e) => {
     if (window.DesertRunBackHandler()) e.preventDefault();
   });
+
+  // Auto-pause on tab hide / Telegram Mini App deactivation + safe persistence flush
+  function pauseIfActiveRun() {
+    if (currentScreen === "playing" && !isPaused && !isGameOver) {
+      togglePause(true);
+    }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      saveProgress();
+      pauseIfActiveRun();
+    }
+  });
+  window.addEventListener("pagehide", saveProgress);
+  window.addEventListener("beforeunload", saveProgress);
+
+  // Telegram WebApp SDK initialization (optional; never blocks browsers or offline Capacitor)
+  function initTelegramMiniApp() {
+    syncViewportMetrics();
+    const tg = getTgWebApp();
+    if (!tg) return;
+    try {
+      tg.ready();
+      if (typeof tg.expand === "function") tg.expand();
+      if (typeof tg.disableVerticalSwipes === "function") tg.disableVerticalSwipes();
+      if (typeof tg.setHeaderColor === "function") tg.setHeaderColor("#192730");
+      if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor("#192730");
+      if (tg.BackButton && typeof tg.BackButton.onClick === "function") {
+        tg.BackButton.onClick(() => window.DesertRunBackHandler());
+      }
+      if (typeof tg.onEvent === "function") {
+        const onViewportChange = () => {
+          syncViewportMetrics();
+          window.dispatchEvent(new Event("resize"));
+        };
+        tg.onEvent("viewportChanged", onViewportChange);
+        tg.onEvent("safeAreaChanged", syncViewportMetrics);
+        tg.onEvent("contentSafeAreaChanged", syncViewportMetrics);
+        tg.onEvent("deactivated", () => {
+          saveProgress();
+          pauseIfActiveRun();
+        });
+      }
+      syncViewportMetrics();
+      syncPlatformChrome();
+    } catch (_) {}
+  }
+
+  window.addEventListener("resize", syncViewportMetrics);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", syncViewportMetrics);
+  }
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initTelegramMiniApp);
+  } else {
+    initTelegramMiniApp();
+  }
+  window.addEventListener("load", initTelegramMiniApp);
 })();

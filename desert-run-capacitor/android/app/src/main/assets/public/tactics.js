@@ -239,9 +239,57 @@
     },
   };
 
+  const CHARACTER_CLASSES = {
+    assault:  { id: "assault",  title: "Штурмовик",  damageMod: 1.25, speedMod: 1.0,  maxHpBonus: 0, startShieldBonus: 0, critChanceBonus: 0.15, dmgReductionBonus: 0,    magnetBonusPct: 0,    abilityName: "Боевой раж",         abilityCd: 24 },
+    medic:    { id: "medic",    title: "Медик",      damageMod: 0.88, speedMod: 1.0,  maxHpBonus: 2, startShieldBonus: 0, critChanceBonus: 0,    dmgReductionBonus: 0,    magnetBonusPct: 0,    abilityName: "Полевой стимулятор", abilityCd: 26 },
+    engineer: { id: "engineer", title: "Инженер",    damageMod: 0.95, speedMod: 0.92, maxHpBonus: 1, startShieldBonus: 1, critChanceBonus: 0.05, dmgReductionBonus: 0.05, magnetBonusPct: 0,    abilityName: "Защитный купол",     abilityCd: 28 },
+    scout:    { id: "scout",    title: "Разведчик",  damageMod: 0.92, speedMod: 1.18, maxHpBonus: 0, startShieldBonus: 0, critChanceBonus: 0.10, dmgReductionBonus: 0,    magnetBonusPct: 0.35, abilityName: "Форсаж",             abilityCd: 22 },
+    heavy:    { id: "heavy",    title: "Тяжеловес",  damageMod: 1.10, speedMod: 0.85, maxHpBonus: 3, startShieldBonus: 0, critChanceBonus: 0.05, dmgReductionBonus: 0.15, magnetBonusPct: 0,    abilityName: "Титан",              abilityCd: 30 },
+  };
+
+  const SECONDARY_WEAPONS = {
+    none:       { id: "none",       name: "Без дополнительного", damage: 0,   maxAmmo: 0,  cd: 0, burst: 0 },
+    pistol_m9:  { id: "pistol_m9",  name: "Пистолет M9",         damage: 34,  maxAmmo: 12, cd: 6, burst: 3 },
+    sawed_off:  { id: "sawed_off",  name: "Обрез 12К",           damage: 88,  maxAmmo: 6,  cd: 8, burst: 1 },
+    micro_uzi:  { id: "micro_uzi",  name: "Micro Uzi",           damage: 30,  maxAmmo: 30, cd: 7, burst: 8 },
+    revolver_44:{ id: "revolver_44",name: "Револьвер .44",       damage: 135, maxAmmo: 6,  cd: 9, burst: 1 },
+  };
+
+  const TACTICAL_DEVICES = {
+    none:         { id: "none",         name: "Без устройства",      uses: 0, cd: 0 },
+    frag_grenade: { id: "frag_grenade", name: "Осколочная граната",  uses: 3, cd: 16 },
+    emp_pulse:    { id: "emp_pulse",    name: "ЭМИ-устройство",      uses: 2, cd: 22 },
+    freeze_mine:  { id: "freeze_mine",  name: "Замораживающая мина", uses: 2, cd: 18 },
+  };
+
+  const ARMORS = {
+    none:             { id: "none",             name: "Без брони",             defenseBonus: 0, damageReduction: 0.0,  unlockCoins: 0 },
+    light_vest:       { id: "light_vest",       name: "Лёгкий бронежилет",     defenseBonus: 1, damageReduction: 0.05, unlockCoins: 0 },
+    standard_vest:    { id: "standard_vest",    name: "Стандартный бронежилет",defenseBonus: 2, damageReduction: 0.12, unlockCoins: 500 },
+    heavy_armor:      { id: "heavy_armor",      name: "Тяжёлая броня",         defenseBonus: 4, damageReduction: 0.22, unlockCoins: 1200 },
+    experimental_rig: { id: "experimental_rig", name: "Усиленная эксп. броня", defenseBonus: 6, damageReduction: 0.32, unlockCoins: 2500 },
+  };
+
+  const SPECIAL_ITEMS = {
+    none:            { id: "none",            name: "Без спецпредмета",    desc: "Отсутствует", unlockCoins: 0 },
+    energy_shield:   { id: "energy_shield",   name: "Энергетический щит",  desc: "Даёт +1 стартовый и +1 максимальный щит", unlockCoins: 350 },
+    resource_magnet: { id: "resource_magnet", name: "Магнит ресурсов",     desc: "Увеличивает радиус притяжения монет и бонусов на 45%", unlockCoins: 500 },
+    recovery_stim:   { id: "recovery_stim",   name: "Набор восстановления",desc: "Автоматически лечит 1 HP при критическом уроне (КД 22с)", unlockCoins: 700 },
+  };
+
+  const RANDOM_EVENTS = [
+    { id: "military_drop",   title: "ВОЕННЫЙ СБРОС",      desc: "Контейнер с припасами на дороге!",     isHazard: false, duration: 12, rewardCoins: 120, rewardRp: 2, locations: null },
+    { id: "zombie_horde",    title: "ОРДА ЗАРАЖЕННЫХ",    desc: "Крупная волна мутантов наступает!",    isHazard: true,  duration: 15, rewardCoins: 180, rewardRp: 3, locations: null },
+    { id: "military_convoy", title: "ВОЕННЫЙ КОНВОЙ",     desc: "Бронеконтейнер с боеприпасами.",       isHazard: false, duration: 12, rewardCoins: 150, rewardRp: 2, locations: null },
+    { id: "sandstorm",       title: "ПЕСЧАНАЯ БУРЯ",      desc: "Видимость снижена! Выживите до стихания.", isHazard: true, duration: 14, rewardCoins: 130, rewardRp: 2, locations: ["desert", "abandoned_city"] },
+    { id: "elite_enemy",     title: "ЭЛИТНЫЙ ПРОТИВНИК",  desc: "На дороге бронированный офицер!",      isHazard: true,  duration: 18, rewardCoins: 220, rewardRp: 4, locations: null },
+    { id: "cache_box",       title: "СЕКРЕТНЫЙ ТАЙНИК",   desc: "Редкий контейнер на полосе!",          isHazard: false, duration: 10, rewardCoins: 160, rewardRp: 2, locations: null },
+    { id: "emergency_alert", title: "АВАРИЙНЫЙ СИГНАЛ",   desc: "Тревога! Темп атак врагов повышен.",   isHazard: true,  duration: 16, rewardCoins: 260, rewardRp: 5, locations: null },
+  ];
+
   function defaultProgress() {
     return {
-      schemaVersion: SCHEMA_VERSION,
+      schemaVersion: 4,
       coins: 120,
       researchPoints: 3, // Starting Research Points so players can immediately explore the tree!
       damageLevel: 0,
@@ -275,6 +323,28 @@
       claimedAchievements: [],  // [achId, ...]
       unlockedSkins: ["default"],
       selectedSkinId: "default",
+      // 4.0 Combat Operations & Game Modes fields
+      completedCampaignMissions: [],
+      activeCampaignMissionId: "m_1_1",
+      endlessBestWave: 0,
+      endlessBestDurationSec: 0,
+      endlessBestKills: 0,
+      endlessBestBosses: 0,
+      unlockedClassIds: ["assault"],
+      selectedClassId: "assault",
+      classLevels: { assault: 1 },
+      classLevel: 1,
+      unlockedSecondaryIds: ["none", "pistol_m9"],
+      selectedSecondaryId: "none",
+      unlockedTacticalIds: ["none", "frag_grenade"],
+      selectedTacticalId: "none",
+      unlockedArmorIds: ["none", "light_vest"],
+      selectedArmorId: "light_vest",
+      unlockedSpecialIds: ["none"],
+      selectedSpecialId: "none",
+      totalEventsCompleted: 0,
+      eventRewardsEarned: 0,
+      gearUsesCount: 0,
     };
   }
 
@@ -306,7 +376,54 @@
     merged.unlockedSkins = Array.isArray(merged.unlockedSkins) ? Array.from(new Set(["default", ...merged.unlockedSkins])) : ["default"];
     if (!merged.unlockedSkins.includes(merged.selectedSkinId)) merged.selectedSkinId = "default";
     if (!["low", "medium", "high"].includes(merged.graphicsQuality)) merged.graphicsQuality = "high";
-    merged.schemaVersion = SCHEMA_VERSION;
+
+    // Migrate 4.0 collections safely
+    merged.completedCampaignMissions = Array.isArray(merged.completedCampaignMissions)
+      ? Array.from(new Set(merged.completedCampaignMissions))
+      : [];
+    merged.activeCampaignMissionId = typeof merged.activeCampaignMissionId === "string" && merged.activeCampaignMissionId
+      ? merged.activeCampaignMissionId
+      : "m_1_1";
+    merged.endlessBestWave = Math.max(0, Number(merged.endlessBestWave) || 0);
+    merged.endlessBestDurationSec = Math.max(0, Number(merged.endlessBestDurationSec) || 0);
+    merged.endlessBestKills = Math.max(0, Number(merged.endlessBestKills) || 0);
+    merged.endlessBestBosses = Math.max(0, Number(merged.endlessBestBosses) || 0);
+
+    merged.unlockedClassIds = Array.isArray(merged.unlockedClassIds)
+      ? Array.from(new Set(["assault", ...merged.unlockedClassIds]))
+      : ["assault"];
+    if (!merged.unlockedClassIds.includes(merged.selectedClassId)) merged.selectedClassId = "assault";
+    merged.classLevels = (merged.classLevels && typeof merged.classLevels === "object") ? merged.classLevels : {};
+    merged.unlockedClassIds.forEach((cid) => {
+      merged.classLevels[cid] = Math.max(1, Math.min(5, Number(merged.classLevels[cid]) || 1));
+    });
+    merged.classLevel = merged.classLevels[merged.selectedClassId] || 1;
+
+    merged.unlockedSecondaryIds = Array.isArray(merged.unlockedSecondaryIds)
+      ? Array.from(new Set(["none", "pistol_m9", ...merged.unlockedSecondaryIds]))
+      : ["none", "pistol_m9"];
+    if (!merged.unlockedSecondaryIds.includes(merged.selectedSecondaryId)) merged.selectedSecondaryId = "none";
+
+    merged.unlockedTacticalIds = Array.isArray(merged.unlockedTacticalIds)
+      ? Array.from(new Set(["none", "frag_grenade", ...merged.unlockedTacticalIds]))
+      : ["none", "frag_grenade"];
+    if (!merged.unlockedTacticalIds.includes(merged.selectedTacticalId)) merged.selectedTacticalId = "none";
+
+    merged.unlockedArmorIds = Array.isArray(merged.unlockedArmorIds)
+      ? Array.from(new Set(["none", "light_vest", ...merged.unlockedArmorIds]))
+      : ["none", "light_vest"];
+    if (!merged.unlockedArmorIds.includes(merged.selectedArmorId)) merged.selectedArmorId = "light_vest";
+
+    merged.unlockedSpecialIds = Array.isArray(merged.unlockedSpecialIds)
+      ? Array.from(new Set(["none", ...merged.unlockedSpecialIds]))
+      : ["none"];
+    if (!merged.unlockedSpecialIds.includes(merged.selectedSpecialId)) merged.selectedSpecialId = "none";
+
+    merged.totalEventsCompleted = Math.max(0, Number(merged.totalEventsCompleted) || 0);
+    merged.eventRewardsEarned = Math.max(0, Number(merged.eventRewardsEarned) || 0);
+    merged.gearUsesCount = Math.max(0, Number(merged.gearUsesCount) || 0);
+
+    merged.schemaVersion = 4;
     return merged;
   }
 
@@ -459,24 +576,106 @@
       if (st.slowPct) s.slowPct += st.slowPct * modMult;
     }
 
+    // Apply Character Class (4.0)
+    const clsId = progress.selectedClassId || "assault";
+    const cls = CHARACTER_CLASSES[clsId] || CHARACTER_CLASSES.assault;
+    const rawLvl = (progress.classLevels && progress.classLevels[clsId]) || progress.classLevel || 1;
+    const clsLvl = Math.max(1, Math.min(5, Number(rawLvl) || 1));
+    s.dmgPct += (cls.damageMod + (clsLvl - 1) * 0.05) - 1.0;
+    s.critChance += cls.critChanceBonus;
+    s.maxHp += cls.maxHpBonus + (clsLvl >= 4 ? 1 : 0);
+    s.startingShield += cls.startShieldBonus;
+    s.maxShield += cls.startShieldBonus;
+    s.dmgReduction += cls.dmgReductionBonus;
+    s.magnetPct += cls.magnetBonusPct;
+    if (cls.id === "medic") {
+      const medicRegen = Math.max(10, 22 - clsLvl * 2);
+      s.regenSec = s.regenSec > 0 ? Math.min(s.regenSec, medicRegen) : medicRegen;
+    } else if (cls.id === "engineer") {
+      s.shieldStrength += 0.15 + (clsLvl - 1) * 0.03;
+    }
+    s.speedMod = cls.speedMod;
+    s.classId = cls.id;
+    s.classLevel = clsLvl;
+    s.abilityName = cls.abilityName;
+    s.abilityCd = Math.max(10, cls.abilityCd - (clsLvl - 1) * 2);
+
+    // Apply Armor & Special Item (4.0)
+    const armor = ARMORS[progress.selectedArmorId || "light_vest"] || ARMORS.none;
+    s.maxHp += armor.defenseBonus;
+    s.dmgReduction += armor.damageReduction;
+
+    const specialId = progress.selectedSpecialId || "none";
+    if (specialId === "energy_shield") {
+      s.startingShield += 1;
+      s.maxShield += 1;
+    } else if (specialId === "resource_magnet") {
+      s.magnetPct += 0.45;
+    }
+
+    // Apply Class-Gear Synergies (4.0)
+    s.gearCdMult = 1.0;
+    s.eventRewardMult = 1.0;
+    s.stimBonusHp = 0;
+    s.stimCdReduction = 0;
+    if (cls.id === "assault" && (progress.selectedSecondaryId === "revolver_44" || progress.selectedTacticalId === "frag_grenade")) {
+      s.critMult += 0.15;
+      s.gearCdMult = 0.80;
+    } else if (cls.id === "medic" && specialId === "recovery_stim") {
+      s.stimBonusHp = 1;
+      s.stimCdReduction = 4;
+    } else if (cls.id === "engineer" && specialId === "energy_shield") {
+      s.startingShield += 1;
+      s.maxShield += 1;
+      s.shieldStrength += 0.15;
+    } else if (cls.id === "scout" && specialId === "resource_magnet") {
+      s.magnetPct += 0.30;
+      s.eventRewardMult = 1.20;
+    } else if (cls.id === "heavy" && (armor.id === "heavy_armor" || armor.id === "experimental_rig")) {
+      s.maxHp += 1;
+      s.dmgReduction += 0.08;
+    }
+
     // Balance caps (no broken infinite scaling!)
-    s.critChance = Math.min(0.80, s.critChance);
-    s.critMult = Math.min(3.1, s.critMult);
+    s.maxHp = Math.max(1, s.maxHp);
+    s.critChance = Math.min(0.85, s.critChance);
+    s.critMult = Math.min(3.25, s.critMult);
     s.armorPierce = Math.min(0.95, s.armorPierce);
-    s.dmgReduction = Math.min(0.55, s.dmgReduction);
-    s.shieldStrength = Math.min(0.50, s.shieldStrength);
-    s.hazardResist = Math.min(0.70, s.hazardResist);
+    s.dmgReduction = Math.min(0.68, s.dmgReduction);
+    s.shieldStrength = Math.min(0.60, s.shieldStrength);
+    s.hazardResist = Math.min(0.75, s.hazardResist);
     s.slowPct = Math.min(0.35, s.slowPct);
     s.reloadSec = Math.max(0.28, s.reloadSec * Math.max(0.42, 1 - s.reloadPct));
     s.magSize = Math.min(90, Math.round(s.magSize * (1 + s.magSizePct)));
-    s.magnetRadius = Math.min(8.5, s.magnetRadius * (1 + s.magnetPct));
+    s.magnetRadius = Math.min(10.5, s.magnetRadius * (1 + s.magnetPct));
     s.startingShield = Math.min(s.maxShield, s.startingShield);
     s.modVisuals = visuals;
     return s;
   }
 
+  function activeSynergyFor(progress) {
+    if (!progress) return null;
+    const cid = progress.selectedClassId || "assault";
+    if (cid === "medic" && progress.selectedSpecialId === "recovery_stim") {
+      return { classId: "medic", title: "Полевая реанимация", description: "Набор восстановления даёт +1 доп. HP и срабатывает на 4с быстрее" };
+    }
+    if (cid === "engineer" && progress.selectedSpecialId === "energy_shield") {
+      return { classId: "engineer", title: "Бастион", description: "Энергощит даёт +1 доп. заряд щита и +15% шанс сохранения заряда" };
+    }
+    if (cid === "scout" && progress.selectedSpecialId === "resource_magnet") {
+      return { classId: "scout", title: "Охотник за лутом", description: "Магнит усилен ещё на +30%, а награды за события выше на 20%" };
+    }
+    if (cid === "heavy" && (progress.selectedArmorId === "heavy_armor" || progress.selectedArmorId === "experimental_rig")) {
+      return { classId: "heavy", title: "Джаггернаут", description: "Тяжёлая броня даёт ещё +1 HP и +8% снижения урона" };
+    }
+    if (cid === "assault" && (progress.selectedSecondaryId === "revolver_44" || progress.selectedTacticalId === "frag_grenade")) {
+      return { classId: "assault", title: "Штурмовой натиск", description: "+15% крит. урон и ускоренная перезарядка снаряжения" };
+    }
+    return null;
+  }
+
   global.DesertTactics = {
-    SCHEMA_VERSION,
+    SCHEMA_VERSION: 4,
     TECH_BRANCHES,
     TECH_NODES,
     MOD_SLOTS,
@@ -486,6 +685,12 @@
     ACH_CATEGORIES,
     BOSS_CODEX,
     LOCATION_CONDITIONS,
+    CHARACTER_CLASSES,
+    SECONDARY_WEAPONS,
+    TACTICAL_DEVICES,
+    ARMORS,
+    SPECIAL_ITEMS,
+    RANDOM_EVENTS,
     defaultProgress,
     migrateProgress,
     getTechNode,
@@ -497,5 +702,6 @@
     countTechLevels,
     getAchievementMetric,
     computePlayerStats,
+    activeSynergyFor,
   };
 })(window);

@@ -263,11 +263,18 @@
   };
 
   const ARMORS = {
-    none:             { id: "none",             defenseBonus: 0, damageReduction: 0.0 },
-    light_vest:       { id: "light_vest",       defenseBonus: 1, damageReduction: 0.05 },
-    standard_vest:    { id: "standard_vest",    defenseBonus: 2, damageReduction: 0.12 },
-    heavy_armor:      { id: "heavy_armor",      defenseBonus: 4, damageReduction: 0.22 },
-    experimental_rig: { id: "experimental_rig", defenseBonus: 6, damageReduction: 0.32 },
+    none:             { id: "none",             name: "Без брони",             defenseBonus: 0, damageReduction: 0.0,  unlockCoins: 0 },
+    light_vest:       { id: "light_vest",       name: "Лёгкий бронежилет",     defenseBonus: 1, damageReduction: 0.05, unlockCoins: 0 },
+    standard_vest:    { id: "standard_vest",    name: "Стандартный бронежилет",defenseBonus: 2, damageReduction: 0.12, unlockCoins: 500 },
+    heavy_armor:      { id: "heavy_armor",      name: "Тяжёлая броня",         defenseBonus: 4, damageReduction: 0.22, unlockCoins: 1200 },
+    experimental_rig: { id: "experimental_rig", name: "Усиленная эксп. броня", defenseBonus: 6, damageReduction: 0.32, unlockCoins: 2500 },
+  };
+
+  const SPECIAL_ITEMS = {
+    none:            { id: "none",            name: "Без спецпредмета",    desc: "Отсутствует", unlockCoins: 0 },
+    energy_shield:   { id: "energy_shield",   name: "Энергетический щит",  desc: "Даёт +1 стартовый и +1 максимальный щит", unlockCoins: 350 },
+    resource_magnet: { id: "resource_magnet", name: "Магнит ресурсов",     desc: "Увеличивает радиус притяжения монет и бонусов на 45%", unlockCoins: 500 },
+    recovery_stim:   { id: "recovery_stim",   name: "Набор восстановления",desc: "Автоматически лечит 1 HP при критическом уроне (КД 22с)", unlockCoins: 700 },
   };
 
   const RANDOM_EVENTS = [
@@ -316,13 +323,28 @@
       claimedAchievements: [],  // [achId, ...]
       unlockedSkins: ["default"],
       selectedSkinId: "default",
-      // 4.0 Combat Operations fields
+      // 4.0 Combat Operations & Game Modes fields
+      completedCampaignMissions: [],
+      activeCampaignMissionId: "m_1_1",
+      endlessBestWave: 0,
+      endlessBestDurationSec: 0,
+      endlessBestKills: 0,
+      endlessBestBosses: 0,
+      unlockedClassIds: ["assault"],
       selectedClassId: "assault",
+      classLevels: { assault: 1 },
       classLevel: 1,
+      unlockedSecondaryIds: ["none", "pistol_m9"],
       selectedSecondaryId: "none",
+      unlockedTacticalIds: ["none", "frag_grenade"],
       selectedTacticalId: "none",
+      unlockedArmorIds: ["none", "light_vest"],
       selectedArmorId: "light_vest",
+      unlockedSpecialIds: ["none"],
       selectedSpecialId: "none",
+      totalEventsCompleted: 0,
+      eventRewardsEarned: 0,
+      gearUsesCount: 0,
     };
   }
 
@@ -354,7 +376,54 @@
     merged.unlockedSkins = Array.isArray(merged.unlockedSkins) ? Array.from(new Set(["default", ...merged.unlockedSkins])) : ["default"];
     if (!merged.unlockedSkins.includes(merged.selectedSkinId)) merged.selectedSkinId = "default";
     if (!["low", "medium", "high"].includes(merged.graphicsQuality)) merged.graphicsQuality = "high";
-    merged.schemaVersion = SCHEMA_VERSION;
+
+    // Migrate 4.0 collections safely
+    merged.completedCampaignMissions = Array.isArray(merged.completedCampaignMissions)
+      ? Array.from(new Set(merged.completedCampaignMissions))
+      : [];
+    merged.activeCampaignMissionId = typeof merged.activeCampaignMissionId === "string" && merged.activeCampaignMissionId
+      ? merged.activeCampaignMissionId
+      : "m_1_1";
+    merged.endlessBestWave = Math.max(0, Number(merged.endlessBestWave) || 0);
+    merged.endlessBestDurationSec = Math.max(0, Number(merged.endlessBestDurationSec) || 0);
+    merged.endlessBestKills = Math.max(0, Number(merged.endlessBestKills) || 0);
+    merged.endlessBestBosses = Math.max(0, Number(merged.endlessBestBosses) || 0);
+
+    merged.unlockedClassIds = Array.isArray(merged.unlockedClassIds)
+      ? Array.from(new Set(["assault", ...merged.unlockedClassIds]))
+      : ["assault"];
+    if (!merged.unlockedClassIds.includes(merged.selectedClassId)) merged.selectedClassId = "assault";
+    merged.classLevels = (merged.classLevels && typeof merged.classLevels === "object") ? merged.classLevels : {};
+    merged.unlockedClassIds.forEach((cid) => {
+      merged.classLevels[cid] = Math.max(1, Math.min(5, Number(merged.classLevels[cid]) || 1));
+    });
+    merged.classLevel = merged.classLevels[merged.selectedClassId] || 1;
+
+    merged.unlockedSecondaryIds = Array.isArray(merged.unlockedSecondaryIds)
+      ? Array.from(new Set(["none", "pistol_m9", ...merged.unlockedSecondaryIds]))
+      : ["none", "pistol_m9"];
+    if (!merged.unlockedSecondaryIds.includes(merged.selectedSecondaryId)) merged.selectedSecondaryId = "none";
+
+    merged.unlockedTacticalIds = Array.isArray(merged.unlockedTacticalIds)
+      ? Array.from(new Set(["none", "frag_grenade", ...merged.unlockedTacticalIds]))
+      : ["none", "frag_grenade"];
+    if (!merged.unlockedTacticalIds.includes(merged.selectedTacticalId)) merged.selectedTacticalId = "none";
+
+    merged.unlockedArmorIds = Array.isArray(merged.unlockedArmorIds)
+      ? Array.from(new Set(["none", "light_vest", ...merged.unlockedArmorIds]))
+      : ["none", "light_vest"];
+    if (!merged.unlockedArmorIds.includes(merged.selectedArmorId)) merged.selectedArmorId = "light_vest";
+
+    merged.unlockedSpecialIds = Array.isArray(merged.unlockedSpecialIds)
+      ? Array.from(new Set(["none", ...merged.unlockedSpecialIds]))
+      : ["none"];
+    if (!merged.unlockedSpecialIds.includes(merged.selectedSpecialId)) merged.selectedSpecialId = "none";
+
+    merged.totalEventsCompleted = Math.max(0, Number(merged.totalEventsCompleted) || 0);
+    merged.eventRewardsEarned = Math.max(0, Number(merged.eventRewardsEarned) || 0);
+    merged.gearUsesCount = Math.max(0, Number(merged.gearUsesCount) || 0);
+
+    merged.schemaVersion = 4;
     return merged;
   }
 
@@ -510,7 +579,8 @@
     // Apply Character Class (4.0)
     const clsId = progress.selectedClassId || "assault";
     const cls = CHARACTER_CLASSES[clsId] || CHARACTER_CLASSES.assault;
-    const clsLvl = Math.max(1, Math.min(5, Number(progress.classLevel) || 1));
+    const rawLvl = (progress.classLevels && progress.classLevels[clsId]) || progress.classLevel || 1;
+    const clsLvl = Math.max(1, Math.min(5, Number(rawLvl) || 1));
     s.dmgPct += (cls.damageMod + (clsLvl - 1) * 0.05) - 1.0;
     s.critChance += cls.critChanceBonus;
     s.maxHp += cls.maxHpBonus + (clsLvl >= 4 ? 1 : 0);
@@ -583,6 +653,27 @@
     return s;
   }
 
+  function activeSynergyFor(progress) {
+    if (!progress) return null;
+    const cid = progress.selectedClassId || "assault";
+    if (cid === "medic" && progress.selectedSpecialId === "recovery_stim") {
+      return { classId: "medic", title: "Полевая реанимация", description: "Набор восстановления даёт +1 доп. HP и срабатывает на 4с быстрее" };
+    }
+    if (cid === "engineer" && progress.selectedSpecialId === "energy_shield") {
+      return { classId: "engineer", title: "Бастион", description: "Энергощит даёт +1 доп. заряд щита и +15% шанс сохранения заряда" };
+    }
+    if (cid === "scout" && progress.selectedSpecialId === "resource_magnet") {
+      return { classId: "scout", title: "Охотник за лутом", description: "Магнит усилен ещё на +30%, а награды за события выше на 20%" };
+    }
+    if (cid === "heavy" && (progress.selectedArmorId === "heavy_armor" || progress.selectedArmorId === "experimental_rig")) {
+      return { classId: "heavy", title: "Джаггернаут", description: "Тяжёлая броня даёт ещё +1 HP и +8% снижения урона" };
+    }
+    if (cid === "assault" && (progress.selectedSecondaryId === "revolver_44" || progress.selectedTacticalId === "frag_grenade")) {
+      return { classId: "assault", title: "Штурмовой натиск", description: "+15% крит. урон и ускоренная перезарядка снаряжения" };
+    }
+    return null;
+  }
+
   global.DesertTactics = {
     SCHEMA_VERSION: 4,
     TECH_BRANCHES,
@@ -598,6 +689,7 @@
     SECONDARY_WEAPONS,
     TACTICAL_DEVICES,
     ARMORS,
+    SPECIAL_ITEMS,
     RANDOM_EVENTS,
     defaultProgress,
     migrateProgress,
@@ -610,5 +702,6 @@
     countTechLevels,
     getAchievementMetric,
     computePlayerStats,
+    activeSynergyFor,
   };
 })(window);
