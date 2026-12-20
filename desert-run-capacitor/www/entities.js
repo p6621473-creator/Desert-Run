@@ -238,10 +238,12 @@
     const coinGroup = new THREE.Group();
     const hazardGroup = new THREE.Group();
     const pickupGroup = new THREE.Group();
+    const eventGroup = new THREE.Group();
     const fxGroup = new THREE.Group();
-    scene.add(boostGroup, gateGroup, zombieGroup, explodeGroup, barrelGroup, coinGroup, hazardGroup, pickupGroup, fxGroup);
+    scene.add(boostGroup, gateGroup, zombieGroup, explodeGroup, barrelGroup, coinGroup, hazardGroup, pickupGroup, eventGroup, fxGroup);
 
     let currentLocationId = "desert";
+    let combatMissionHint = null;
     let currentZombieTint = null;
     let currentAccentTint = null;
     let showDamagePopups = true;
@@ -482,6 +484,7 @@
     const popups = [];
     const hazards = [];
     const pickups = [];
+    const eventProps = [];
 
     const zKingCrownMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x92400e, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.85 });
     const zKingBodyMat = new THREE.MeshStandardMaterial({ color: 0x451a24, roughness: 0.72, metalness: 0.22 });
@@ -937,7 +940,7 @@
         hpBadge, hpBadgeMat,
         worldX, xOff, z: zStart, hp: scaledHp, maxHp: scaledHp,
         armor: 0, maxArmor: 0, armorFill: null, shieldMesh: null, ringMesh: null,
-        phaseNum: 1, summonCooldown: 0, waveCooldown: 0, slowTimer: 0,
+        phaseNum: 1, summonCooldown: 0, waveCooldown: 0, slowTimer: 0, stunTimer: 0, extraSlowPct: 0,
         rpReward: isBoss ? 1 : 0,
         flashTimer: 0, hitTilt: 0, phase: Math.random() * Math.PI * 2,
         yawBase: 0,
@@ -1127,7 +1130,7 @@
         hpBadge, hpBadgeMat,
         worldX: MID_X, xOff: 0, z: zStart, hp: scaledHp, maxHp: scaledHp,
         armor: maxArmor, maxArmor, armorFill, shieldMesh, ringMesh,
-        phaseNum: 1, summonCooldown: 6.5, waveCooldown: 4.5, slowTimer: 0,
+        phaseNum: 1, summonCooldown: 6.5, waveCooldown: 4.5, slowTimer: 0, stunTimer: 0, extraSlowPct: 0,
         rpReward: isKing ? 4 : 2,
         flashTimer: 0, hitTilt: 0, phase: 0,
         yawBase: 0,
@@ -1283,7 +1286,7 @@
         worldX, xOff: worldX - lanePositions[laneIndex],
         z: zStart, hp: scaledSwarmHp, maxHp: scaledSwarmHp,
         armor: 0, maxArmor: 0, armorFill: null, shieldMesh: null, ringMesh: null,
-        phaseNum: 1, summonCooldown: 0, waveCooldown: 0, slowTimer: 0,
+        phaseNum: 1, summonCooldown: 0, waveCooldown: 0, slowTimer: 0, stunTimer: 0, extraSlowPct: 0,
         rpReward: 0,
         flashTimer: 0, hitTilt: 0, phase: Math.random() * Math.PI * 2,
         yawBase,
@@ -1390,15 +1393,16 @@
       }
     }
 
-    function spawnTracer(startPos, colorHex, isCrit, targetX, laneIndex) {
+    function spawnTracer(startPos, colorHex, isCrit, targetX, laneIndex, opts) {
       if (tracers.length >= MAX_TRACERS) {
         const oldest = tracers.shift();
         fxGroup.remove(oldest.mesh);
       }
-      const isAp = tacticalStats.armorPierce >= 0.24 && !isCrit;
+      const options = opts || {};
+      const isAp = tacticalStats.armorPierce >= 0.24 && !isCrit && !options.customColor;
       const mesh = new THREE.Mesh(
         isCrit ? critTracerGeo : tracerGeo,
-        isCrit ? critTracerMat : isAp ? apTracerMat : getTracerMat(colorHex)
+        options.customColor ? getTracerMat(options.customColor) : isCrit ? critTracerMat : isAp ? apTracerMat : getTracerMat(colorHex)
       );
       mesh.position.copy(startPos);
       fxGroup.add(mesh);
@@ -1409,9 +1413,10 @@
         z: startPos.z,
         targetX: typeof targetX === "number" ? targetX : startPos.x,
         laneIndex: typeof laneIndex === "number" ? laneIndex : 1,
-        speed: isCrit ? 86 : 76,
+        speed: options.speed || (isCrit ? 86 : 76),
         life: 1.4,
         isCrit: !!isCrit,
+        customDamage: typeof options.customDamage === "number" ? options.customDamage : null,
       });
     }
 
@@ -1441,6 +1446,12 @@
         pickups[i].badgeMat.dispose();
         pickups[i].badgeObj.dispose();
       }
+      for (let i = 0; i < eventProps.length; i++) {
+        eventGroup.remove(eventProps[i].root);
+        eventProps[i].mat.dispose();
+        eventProps[i].badgeMat.dispose();
+        eventProps[i].badgeObj.dispose();
+      }
       if (activeBarrel) disposeBarrel(activeBarrel);
       while (fxGroup.children.length > 0) fxGroup.remove(fxGroup.children[0]);
 
@@ -1451,6 +1462,7 @@
       coins.length = 0;
       hazards.length = 0;
       pickups.length = 0;
+      eventProps.length = 0;
       tracers.length = 0;
       particles.length = 0;
       shockwaves.length = 0;
@@ -1468,7 +1480,12 @@
       gateSpawnIndex = 0;
       gateTimer = 4.2;
       zombieSpawnCount = 0;
-      nextBossAtSpawn = currentLocationId === "military_base" ? 6 : 8;
+      nextBossAtSpawn =
+        combatMissionHint === "DEFEAT_ARMORED" || combatMissionHint === "DEFEAT_KING"
+          ? 4
+          : currentLocationId === "military_base"
+            ? 6
+            : 8;
       bossCycleIndex = 0;
       groupsSpawned = 0;
       lastGroupTypeId = 0;
@@ -1602,6 +1619,9 @@
         if ((bKind === "king" || bKind === "armored") && callbacks.onBossDefeated) {
           callbacks.onBossDefeated(bKind, bName, bRp, coinValue + (bKind === "king" ? 50 : 32));
         }
+        if (z.isEventElite && callbacks.onEventEntityCleared) {
+          callbacks.onEventEntityCleared(z.eventId, z.eventTitle, z.eventCoins || 45, z.eventRp || 2);
+        }
 
         // Track group wipe & award bonus damage strictly ONCE per group!
         if (gid > 0 && activeGroups.has(gid)) {
@@ -1732,7 +1752,14 @@
       if (zombieSpawnTimer <= 0 && zombies.length < MAX_ACTIVE_ZOMBIES) {
         const hasSpecialBoss = zombies.some((zz) => zz.bossKind === "king" || zz.bossKind === "armored");
         if (!hasSpecialBoss && zombieSpawnCount >= nextBossAtSpawn) {
-          const nextKind = bossCycleIndex % 2 === 0 ? "armored" : "king";
+          const nextKind =
+            combatMissionHint === "DEFEAT_ARMORED"
+              ? "armored"
+              : combatMissionHint === "DEFEAT_KING"
+                ? "king"
+                : bossCycleIndex % 2 === 0
+                  ? "armored"
+                  : "king";
           bossCycleIndex++;
           nextBossAtSpawn = zombieSpawnCount + (currentLocationId === "military_base" ? 9 : 11);
           spawnSpecialBoss(nextKind, -66);
@@ -1806,14 +1833,47 @@
         }
       }
 
+      // Random Event 3D Collectible Crates / Convoys / Cache Boxes
+      for (let i = eventProps.length - 1; i >= 0; i--) {
+        const ev = eventProps[i];
+        ev.z += ev.speed * dt;
+        ev.root.position.z = ev.z;
+        ev.mesh.rotation.y += dt * 1.8;
+        if (ev.z >= -1.6 && ev.z <= 1.5 && Math.abs(soldierX - ev.x) < Math.max(2.15, magnetRadius * 0.72)) {
+          spawnBurst(ev.x, 1.3, 0, ev.colorNum, 14);
+          spawnShockwave(ev.x, 0, ev.colorNum, 4.0);
+          if (showDamagePopups) spawnPopup(ev.x, 3.2, 0, ev.shortLabel, ev.colorHex);
+          if (callbacks.onEventEntityCleared) {
+            callbacks.onEventEntityCleared(ev.eventId, ev.title, ev.rewardCoins, ev.rewardRp, ev.rewardShield, ev.rewardHp);
+          }
+          eventGroup.remove(ev.root);
+          ev.mat.dispose();
+          ev.badgeMat.dispose();
+          ev.badgeObj.dispose();
+          eventProps.splice(i, 1);
+          continue;
+        }
+        if (ev.z > 6.5) {
+          eventGroup.remove(ev.root);
+          ev.mat.dispose();
+          ev.badgeMat.dispose();
+          ev.badgeObj.dispose();
+          eventProps.splice(i, 1);
+        }
+      }
+
       // Update zombies & track active boss for dedicated HUD HP/Armor bar
       let activeBossInfo = null;
       for (let i = zombies.length - 1; i >= 0; i--) {
         const z = zombies[i];
         let speedMult = 1.0;
-        if (z.slowTimer > 0) {
+        if (z.stunTimer > 0) {
+          z.stunTimer = Math.max(0, z.stunTimer - dt);
+          speedMult = 0;
+        } else if (z.slowTimer > 0) {
           z.slowTimer = Math.max(0, z.slowTimer - dt);
-          speedMult = 1 - tacticalStats.slowPct;
+          speedMult = Math.max(0.28, 1 - Math.max(tacticalStats.slowPct || 0, z.extraSlowPct || 0));
+          if (z.slowTimer <= 0) z.extraSlowPct = 0;
         }
         z.z += z.walkSpeed * speedMult * dt;
         z.phase += dt * (z.walkSpeed * speedMult * (z.isSwarm ? 2.1 : 1.75));
@@ -1918,6 +1978,7 @@
 
         let hit = false;
         const critMult = t.isCrit ? CRIT_MULTIPLIER : 1.0;
+        const shotDmg = typeof t.customDamage === "number" ? t.customDamage : effectiveCombatDamage * critMult;
 
         // Priority 1: Living zombies in the tracer's lane (supports both solo & multi-lane groups!)
         for (let j = zombies.length - 1; j >= 0; j--) {
@@ -1928,7 +1989,7 @@
           const hitRx = z.isSwarm ? 0.95 : 1.35;
           if (Math.abs(t.x - z.worldX) < hitRx && Math.abs(t.z - z.z) < 1.35) {
             hit = true;
-            damageZombie(z, effectiveCombatDamage * critMult, t.isCrit, callbacks);
+            damageZombie(z, shotDmg, t.isCrit, callbacks);
             break;
           }
         }
@@ -2010,7 +2071,7 @@
             if (!z.alive || z.laneIndex !== t.laneIndex) continue;
             if (Math.abs(t.x - z.worldX) < 1.05 && Math.abs(t.z - z.z) < 1.35) {
               hit = true;
-              damageZombie(z, effectiveCombatDamage * critMult, t.isCrit, callbacks);
+              damageZombie(z, shotDmg, t.isCrit, callbacks);
               break;
             }
           }
@@ -2214,16 +2275,168 @@
       };
     }
 
+    function setCombatMode(mode, mission) {
+      combatMissionHint = mission && mission.objectiveType ? String(mission.objectiveType) : null;
+    }
+
+    function triggerFragGrenade(damage, laneX, callbacks) {
+      const targetZ = -18;
+      const cx = typeof laneX === "number" ? laneX : MID_X;
+      spawnBurst(cx, 1.5, targetZ, 0xf97316, 18);
+      spawnShockwave(cx, targetZ, 0xf97316, 9.6);
+      spawnPopup(cx, 3.2, targetZ, "ГРАНАТА!", "#F97316");
+      for (let i = zombies.length - 1; i >= 0; i--) {
+        const z = zombies[i];
+        if (z.alive && z.z <= -1 && z.z >= -44 && Math.abs(z.worldX - cx) < 7.5) {
+          z.z -= 2.0;
+          damageZombie(z, damage, true, callbacks || {});
+        }
+      }
+      if (callbacks && callbacks.onExplosion) callbacks.onExplosion();
+    }
+
+    function triggerEmpPulse() {
+      spawnShockwave(MID_X, -14, 0x38bdf8, 11.5);
+      spawnBurst(MID_X, 1.5, -12, 0x38bdf8, 16);
+      spawnPopup(MID_X, 3.4, -12, "ЭМИ-ИМПУЛЬС!", "#38BDF8");
+      for (let i = hazards.length - 1; i >= 0; i--) {
+        hazardGroup.remove(hazards[i].root);
+      }
+      hazards.length = 0;
+      for (let i = 0; i < zombies.length; i++) {
+        const z = zombies[i];
+        if (!z.alive) continue;
+        z.stunTimer = Math.max(z.stunTimer || 0, 4.5);
+        if (z.armor > 0) {
+          z.armor = Math.max(0, z.armor - z.maxArmor * 0.35);
+          if (z.armorFill && z.maxArmor > 0) {
+            const arRatio = Math.max(0, z.armor / z.maxArmor);
+            z.armorFill.scale.x = Math.max(0.01, arRatio);
+            z.armorFill.position.x = -(1 - arRatio) * z.hpBarHalf;
+          }
+          if (z.armor <= 0.001 && z.shieldMesh) {
+            z.shieldMesh.visible = false;
+            if (z.armorFill) z.armorFill.visible = false;
+          }
+        }
+      }
+    }
+
+    function triggerFreezeMine(durationSec) {
+      const dur = Math.max(2.0, durationSec || 5.0);
+      spawnShockwave(MID_X, -14, 0x7dd3fc, 11.0);
+      spawnBurst(MID_X, 1.3, -12, 0x7dd3fc, 14);
+      spawnPopup(MID_X, 3.4, -12, "ЗАМОРОЗКА!", "#7DD3FC");
+      for (let i = 0; i < zombies.length; i++) {
+        const z = zombies[i];
+        if (!z.alive) continue;
+        z.slowTimer = Math.max(z.slowTimer || 0, dur);
+        z.extraSlowPct = 0.65;
+      }
+    }
+
+    function pushBackZombies(dist) {
+      const push = dist || 4.0;
+      spawnShockwave(MID_X, -5, 0xfacc15, 8.2);
+      for (let i = 0; i < zombies.length; i++) {
+        const z = zombies[i];
+        if (z.alive && z.z > -38) {
+          z.z -= push;
+        }
+      }
+    }
+
+    function spawnEventProp(eventDef, scaleMult) {
+      if (!eventDef || typeof eventDef !== "object") return false;
+      const mult = Math.max(1.0, scaleMult || 1.0);
+      if (eventDef.id === "zombie_horde") {
+        spawnZombieGroup(3, -64);
+        return true;
+      }
+      if (eventDef.id === "elite_enemy") {
+        const laneIdx = 1;
+        spawnZombie(-64);
+        const last = zombies[zombies.length - 1];
+        if (last) {
+          last.isEventElite = true;
+          last.eventId = eventDef.id;
+          last.eventTitle = eventDef.title;
+          last.eventCoins = Math.round(45 * mult);
+          last.eventRp = 2;
+          last.hp = Math.round(last.hp * 1.45 * mult);
+          last.maxHp = last.hp;
+          last.armor = Math.round(280 * mult);
+          last.maxArmor = last.armor;
+          last.walkSpeed *= 0.88;
+          if (last.hpBadge) last.hpBadge.update(formatNumber(last.hp), "ЭЛИТА СОБЫТИЯ");
+          spawnShockwave(last.worldX, last.z, 0xef4444, 4.8);
+          spawnPopup(last.worldX, 3.6, last.z, "ЭЛИТНЫЙ ОФИЦЕР!", "#EF4444");
+        }
+        return true;
+      }
+      // Collectible 3D crates: military_drop, military_convoy, cache_box
+      if (eventProps.length >= 2) return false;
+      const laneIdx = Math.floor(Math.random() * 3);
+      const x = lanePositions[laneIdx];
+      const colorHex = eventDef.id === "military_drop" ? "#FACC15" : eventDef.id === "military_convoy" ? "#4ADE80" : "#38BDF8";
+      const colorNum = parseInt(colorHex.replace("#", ""), 16);
+      const root = new THREE.Group();
+      root.position.set(x, 0, -58);
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: colorNum,
+        emissive: colorNum,
+        emissiveIntensity: 0.42,
+        roughness: 0.3,
+        metalness: 0.55,
+      });
+      const boxGeo = eventDef.id === "military_convoy"
+        ? new THREE.BoxGeometry(2.1, 1.4, 2.5)
+        : new THREE.BoxGeometry(1.6, 1.35, 1.6);
+      const mesh = new THREE.Mesh(boxGeo, mat);
+      mesh.position.y = 0.8;
+      root.add(mesh);
+
+      const shortLabel = eventDef.id === "military_drop" ? "ГРУЗ" : eventDef.id === "military_convoy" ? "КОНВОЙ" : "ТАЙНИК";
+      const badgeObj = createTextBadgeTexture("★", shortLabel, "rgba(12, 22, 34, 0.94)", colorHex, colorHex);
+      const badgeMat = new THREE.MeshBasicMaterial({ map: badgeObj.tex, transparent: true, depthWrite: false });
+      const bm = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 0.96), badgeMat);
+      bm.position.set(0, 2.45, 0);
+      root.add(bm);
+
+      eventGroup.add(root);
+      eventProps.push({
+        root, mesh, mat, badgeObj, badgeMat,
+        eventId: eventDef.id,
+        title: eventDef.title,
+        shortLabel,
+        colorHex,
+        colorNum,
+        x, z: -58, speed: 8.6,
+        rewardCoins: Math.round((eventDef.id === "military_convoy" ? 65 : eventDef.id === "military_drop" ? 50 : 40) * mult),
+        rewardRp: eventDef.id === "military_drop" ? 2 : 1,
+        rewardShield: eventDef.id === "military_drop" ? 1 : 0,
+        rewardHp: eventDef.id === "military_convoy" ? 1 : 0,
+      });
+      return true;
+    }
+
     reset();
 
     return {
       update,
       spawnTracer,
       applyLocation,
+      setCombatMode,
       setVisualOptions,
       setTacticalStats,
       setGraphicsQuality,
       spawnSpecialBoss,
+      triggerFragGrenade,
+      triggerEmpPulse,
+      triggerFreezeMine,
+      pushBackZombies,
+      spawnEventProp,
       getBestTargetInLane,
       hasTargetInLane,
       getBarrelProgress,
